@@ -5,6 +5,13 @@ plugins {
 android {
     namespace = "com.jagadeesh.cameraspot"
     compileSdk = 36
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
     defaultConfig {
         applicationId = "com.jagadeesh.cameraspot"
         minSdk = 26
