@@ -11,6 +11,6 @@ class ChargingReceiver : BroadcastReceiver() {
             Intent.ACTION_POWER_DISCONNECTED -> "DISCHARGING"
             else -> return
         }
-        context.startService(Intent(context, IslandService::class.java).apply { this.action = action })
+        context.startForegroundService(Intent(context, IslandService::class.java).apply { this.action = action })
     }
 }
