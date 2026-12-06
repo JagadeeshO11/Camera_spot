@@ -1,5 +1,6 @@
 package com.jagadeesh.cameraspot
 
+import android.animation.ObjectAnimator
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -56,9 +57,12 @@ class IslandService : Service() {
                 setBackgroundColor(Color.BLACK)
                 setPadding(26, 10, 26, 10)
             }
-            val cutoutTop = if (Build.VERSION.SDK_INT >= 28) {
-                resources.displayMetrics.density.let { (24 * it).toInt() }
-            } else 24
+            val density = resources.displayMetrics.density
+            val islandHeight = (42 * density).toInt()
+            val safeTop = if (Build.VERSION.SDK_INT >= 30) {
+                windowManager?.currentWindowMetrics?.windowInsets?.displayCutout?.safeInsetTop ?: (24 * density).toInt()
+            } else (24 * density).toInt()
+            val cutoutTop = ((safeTop - islandHeight) / 2).coerceAtLeast((4 * density).toInt())
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -77,7 +81,13 @@ class IslandService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            "CHARGING" -> showIsland("⚡ Charging")
+            "CHARGING" -> {
+                showIsland("⚡ Charging")
+                island?.let { view ->
+                    ObjectAnimator.ofFloat(view, "scaleX", 1f, 1.07f, 1f).apply { duration = 850; repeatCount = ObjectAnimator.INFINITE; start() }
+                    ObjectAnimator.ofFloat(view, "scaleY", 1f, 1.07f, 1f).apply { duration = 850; repeatCount = ObjectAnimator.INFINITE; start() }
+                }
+            }
             "DISCHARGING" -> showIsland("Battery charging stopped")
             "NOTIFICATION" -> showIsland(intent.getStringExtra("text") ?: "New notification")
             "MEDIA" -> showIsland(intent.getStringExtra("text") ?: "Now playing")
