@@ -13,7 +13,7 @@ class IslandNotificationListener : NotificationListenerService() {
         if (title.isBlank() && body.isBlank()) return
         val text = listOf(title, body).filter { it.isNotBlank() }.joinToString(": ").take(90)
         if (text.isNotBlank()) {
-            startService(Intent(this, IslandService::class.java).apply {
+            startForegroundService(Intent(this, IslandService::class.java).apply {
                 action = "NOTIFICATION"
                 putExtra("text", text)
             })
