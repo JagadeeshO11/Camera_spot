@@ -77,12 +77,23 @@ class MainActivity : ComponentActivity() {
             setPadding(18, 12, 18, 12)
             setBackgroundColor(Color.rgb(12, 12, 14))
         }
-        header.addView(TextView(this).apply {
-            text = "CAMERA SPOT"
-            textSize = 18f
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        brand.addView(TextView(this).apply {
+            text = "CAMERA SPOT NXT"
+            textSize = 17f
             setTextColor(Color.WHITE)
-            letterSpacing = 0.12f
-        }, LinearLayout.LayoutParams(0, 52, 1f))
+            letterSpacing = 0.08f
+        })
+        brand.addView(TextView(this).apply {
+            text = "jaggu_11"
+            textSize = 11f
+            setTextColor(Color.LTGRAY)
+            letterSpacing = 0.16f
+        })
+        header.addView(brand, LinearLayout.LayoutParams(0, 52, 1f))
         header.addView(actionButton("⚡") { toggleFlash() })
         header.addView(actionButton("↻") { switchCamera() })
         root.addView(header)
