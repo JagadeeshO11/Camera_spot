@@ -1,5 +1,7 @@
 # Camera Spot NXT
 
+**Tagline:** `jaggu_11`
+
 A native Android camera app built with Kotlin and CameraX.
 
 ## Features
