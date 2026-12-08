@@ -383,7 +383,7 @@ class MainActivity : ComponentActivity() {
         val range = state.exposureCompensationRange
         val next = (exposureIndex + direction).coerceIn(range.lower, range.upper)
         exposureIndex = next
-        controller.cameraControl.setExposureCompensationIndex(next)
+        controller.cameraControl?.setExposureCompensationIndex(next)
         val ev = next * state.exposureCompensationStep.toFloat()
         toast("Exposure ${if (ev >= 0) "+" else ""}${"%.1f".format(Locale.US, ev)} EV")
     }
