@@ -67,92 +67,140 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun buildCameraUi() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.BLACK)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.BLACK
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
+
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        val cameraLayer = FrameLayout(this)
+        preview = PreviewView(this).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
-        val header = LinearLayout(this).apply {
+        cameraLayer.addView(preview, FrameLayout.LayoutParams(-1, -1))
+        root.addView(cameraLayer, FrameLayout.LayoutParams(-1, -1))
+
+        val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(18, 12, 18, 12)
-            setBackgroundColor(Color.rgb(12, 12, 14))
+            setPadding(dp(18), dp(12), dp(18), dp(8))
         }
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
         }
         brand.addView(TextView(this).apply {
-            text = "CAMERA SPOT NXT"
+            text = "CAMERA SPOT"
             textSize = 17f
             setTextColor(Color.WHITE)
-            letterSpacing = 0.08f
+            letterSpacing = 0.12f
+            setShadowLayer(5f, 0f, 1f, Color.BLACK)
         })
         brand.addView(TextView(this).apply {
-            text = "jaggu_11"
-            textSize = 11f
+            text = "NXT  •  jaggu_11"
+            textSize = 10f
             setTextColor(Color.LTGRAY)
-            letterSpacing = 0.16f
+            letterSpacing = 0.10f
         })
-        header.addView(brand, LinearLayout.LayoutParams(0, 52, 1f))
-        header.addView(actionButton("⚡") { toggleFlash() })
-        header.addView(actionButton("↻") { switchCamera() })
-        root.addView(header)
+        topBar.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
+        topBar.addView(glassControl("⚡") { toggleFlash() })
+        topBar.addView(glassControl("↻") { switchCamera() })
+        root.addView(topBar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
 
-        val cameraFrame = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-        }
-        preview = PreviewView(this).apply {
-            scaleType = PreviewView.ScaleType.FILL_CENTER
-            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-        }
-        cameraFrame.addView(preview, FrameLayout.LayoutParams(-1, -1))
         val zoomRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER
-            setPadding(8, 8, 8, 8)
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+            background = roundedBackground(Color.argb(150, 15, 15, 18), dp(28))
         }
-        listOf("1×", "2×", "4×").forEachIndexed { index, label ->
-            zoomRow.addView(actionButton(label) { setZoom(index) })
+        val maxZoom = if (::controller.isInitialized)
+            (controller.cameraInfo.zoomState.value?.maxZoomRatio ?: 1f) else 4f
+        listOf(1f, 2f, 4f).filter { it <= maxZoom + 0.01f }.forEach { ratio ->
+            zoomRow.addView(glassControl(if (ratio == 1f) "1×" else ratio.toInt().toString() + "×") {
+                setZoomRatio(ratio)
+            }, LinearLayout.LayoutParams(dp(54), dp(38)))
         }
-        cameraFrame.addView(zoomRow, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
-        root.addView(cameraFrame, LinearLayout.LayoutParams(-1, 0, 1f))
+        val zoomParams = FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        zoomParams.bottomMargin = dp(222)
+        root.addView(zoomRow, zoomParams)
 
-        val controls = LinearLayout(this).apply {
+        val bottomPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(14, 14, 14, 22)
-            setBackgroundColor(Color.rgb(12, 12, 14))
+            setPadding(dp(16), dp(15), dp(16), dp(24))
+            background = roundedBackground(Color.argb(218, 12, 13, 17), dp(28))
+        }
+        val modeRow = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(12))
         }
         modeLabel = TextView(this).apply {
             text = "PHOTO"
-            textSize = 13f
-            setTextColor(Color.LTGRAY)
+            textSize = 11f
+            letterSpacing = 0.18f
+            setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 12)
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+            background = roundedBackground(Color.argb(65, 255, 255, 255), dp(24))
         }
-        controls.addView(modeLabel)
-        val modeRow = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        modeRow.addView(actionButton("PHOTO") { setMode(false) })
-        modeRow.addView(actionButton("VIDEO") { setMode(true) })
-        controls.addView(modeRow)
+        modeRow.addView(modeLabel)
+        modeRow.addView(glassControl("VIDEO") { setMode(true) })
+        bottomPanel.addView(modeRow)
+
+        val captureRow = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val gallery = glassControl("▣") { openGallery() }
+        val scan = glassControl("▤") { startDocumentScanner() }
+        captureRow.addView(gallery, LinearLayout.LayoutParams(dp(58), dp(54)))
         shutter = Button(this).apply {
             text = "●"
-            textSize = 28f
+            textSize = 29f
             setTextColor(Color.WHITE)
-            setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(225, 45, 65)))
+            isAllCaps = false
+            stateListAnimator = null
+            background = roundedBackground(Color.rgb(238, 54, 77), dp(50), Color.WHITE, dp(3))
             contentDescription = "Capture photo"
             setOnClickListener { if (videoMode) toggleRecording() else capturePhoto() }
         }
-        val shutterRow = LinearLayout(this).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, 10, 0, 4)
-        }
-        shutterRow.addView(actionButton("▣ Gallery") { openGallery() })
-        shutterRow.addView(shutter, LinearLayout.LayoutParams(84, 68))
-        shutterRow.addView(actionButton("▤ Scan") { startDocumentScanner() })
-        controls.addView(shutterRow)
-        root.addView(controls)
+        val shutterParams = LinearLayout.LayoutParams(dp(76), dp(76))
+        shutterParams.setMargins(dp(28), 0, dp(28), 0)
+        captureRow.addView(shutter, shutterParams)
+        captureRow.addView(scan, LinearLayout.LayoutParams(dp(58), dp(54)))
+        bottomPanel.addView(captureRow)
+        root.addView(bottomPanel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+
         setContentView(root)
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun roundedBackground(
+        color: Int,
+        radius: Int,
+        strokeColor: Int? = null,
+        strokeWidth: Int = 1
+    ): android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radius.toFloat()
+            if (strokeColor != null) setStroke(dp(strokeWidth), strokeColor)
+        }
+
+    private fun glassControl(label: String, action: () -> Unit): TextView =
+        TextView(this).apply {
+            text = label
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = roundedBackground(Color.argb(155, 32, 34, 40), dp(24), Color.argb(75, 255, 255, 255))
+            setOnClickListener { action() }
+        }
 
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
@@ -262,10 +310,11 @@ class MainActivity : ComponentActivity() {
             CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
     }
 
-    private fun setZoom(index: Int) {
+    private fun setZoomRatio(ratio: Float) {
         if (!::controller.isInitialized) return
-        val ratio = listOf(1f, 2f, 4f)[index]
-        controller.setZoomRatio(ratio)
+        val state = controller.cameraInfo.zoomState.value ?: return
+        val safeRatio = ratio.coerceIn(state.minZoomRatio, state.maxZoomRatio)
+        controller.setZoomRatio(safeRatio)
     }
 
     private fun startDocumentScanner() {
