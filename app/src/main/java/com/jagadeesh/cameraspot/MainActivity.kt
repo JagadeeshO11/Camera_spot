@@ -24,6 +24,7 @@ import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.activity.ComponentActivity
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
@@ -67,11 +68,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun buildCameraUi() {
-        window.statusBarColor = Color.TRANSPARENT
+        // Keep Android's status and navigation bars owned by the system.
+        // App content is laid out in the safe area instead of drawing under them.
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-            or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
 
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         val cameraLayer = FrameLayout(this)
