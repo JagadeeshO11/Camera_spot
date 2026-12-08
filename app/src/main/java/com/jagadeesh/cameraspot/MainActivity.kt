@@ -167,6 +167,7 @@ class MainActivity : ComponentActivity() {
         controller = LifecycleCameraController(this)
         controller.cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
         controller.setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE)
+        controller.imageCaptureMode = androidx.camera.core.ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
         preview.controller = controller
         controller.bindToLifecycle(this)
     }
@@ -258,6 +259,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startDocumentScanner() {
         val options = GmsDocumentScannerOptions.Builder()
+            .setCaptureMode(GmsDocumentScannerOptions.CAPTURE_MODE_MANUAL)
             .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
             .setGalleryImportAllowed(true)
             .setPageLimit(50)
