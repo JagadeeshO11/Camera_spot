@@ -25,9 +25,9 @@ import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
-import com.google.android.gms.mlkit.documentscanner.GmsDocumentScannerOptions
-import com.google.android.gms.mlkit.documentscanner.GmsDocumentScanning
-import com.google.android.gms.mlkit.documentscanner.GmsDocumentScanningResult
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
