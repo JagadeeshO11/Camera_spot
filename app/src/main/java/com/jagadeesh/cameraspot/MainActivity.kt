@@ -9,6 +9,10 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.provider.MediaStore
 import android.view.Gravity
 import android.view.View
@@ -41,6 +45,12 @@ class MainActivity : ComponentActivity() {
     private var videoMode = false
     private var recording = false
     private var flashOn = false
+    private var proMode = false
+    private var gridEnabled = false
+    private var timerSeconds = 0
+    private var exposureIndex = 0
+    private lateinit var gridOverlay: View
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var recordingHandle: androidx.camera.video.Recording? = null
 
     private val permissionLauncher = registerForActivityResult(
@@ -85,6 +95,23 @@ class MainActivity : ComponentActivity() {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
         cameraLayer.addView(preview, FrameLayout.LayoutParams(-1, -1))
+        gridOverlay = object : View(this) {
+            private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(145, 255, 255, 255)
+                strokeWidth = dp(1).toFloat()
+            }
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                if (!gridEnabled) return
+                val thirdW = width / 3f
+                val thirdH = height / 3f
+                for (i in 1..2) {
+                    canvas.drawLine(thirdW * i, 0f, thirdW * i, height.toFloat(), linePaint)
+                    canvas.drawLine(0f, thirdH * i, width.toFloat(), thirdH * i, linePaint)
+                }
+            }
+        }.apply { isClickable = false }
+        cameraLayer.addView(gridOverlay, FrameLayout.LayoutParams(-1, -1))
         root.addView(cameraLayer, FrameLayout.LayoutParams(-1, -1))
 
         val topBar = LinearLayout(this).apply {
@@ -151,7 +178,18 @@ class MainActivity : ComponentActivity() {
         }
         modeRow.addView(modeLabel)
         modeRow.addView(glassControl("VIDEO") { setMode(true) })
+        modeRow.addView(glassControl("PRO") { setProMode() })
         bottomPanel.addView(modeRow)
+
+        val toolsRow = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(12))
+        }
+        toolsRow.addView(glassControl("TIMER OFF") { cycleTimer() })
+        toolsRow.addView(glassControl("GRID OFF") { toggleGrid() })
+        toolsRow.addView(glassControl("EV −") { adjustExposure(-1) })
+        toolsRow.addView(glassControl("EV +") { adjustExposure(1) })
+        bottomPanel.addView(toolsRow)
 
         val captureRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER
@@ -238,6 +276,17 @@ class MainActivity : ComponentActivity() {
 
     private fun capturePhoto() {
         if (!::controller.isInitialized) return
+        if (timerSeconds > 0) {
+            val delay = timerSeconds
+            toast("Photo in ${delay} seconds")
+            mainHandler.postDelayed({ capturePhotoNow() }, delay * 1000L)
+            return
+        }
+        capturePhotoNow()
+    }
+
+    private fun capturePhotoNow() {
+        if (!::controller.isInitialized) return
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "CameraSpot_$stamp.jpg")
@@ -297,9 +346,46 @@ class MainActivity : ComponentActivity() {
     private fun setMode(video: Boolean) {
         if (recording) return
         videoMode = video
+        proMode = false
         modeLabel.text = if (video) "VIDEO" else "PHOTO"
         shutter.contentDescription = if (video) "Start video recording" else "Capture photo"
         shutter.text = "●"
+    }
+
+    private fun setProMode() {
+        if (recording) return
+        videoMode = false
+        proMode = true
+        modeLabel.text = "PRO"
+        shutter.contentDescription = "Capture photo in Pro mode"
+        shutter.text = "●"
+        toast("Pro controls: exposure compensation")
+    }
+
+    private fun cycleTimer() {
+        timerSeconds = when (timerSeconds) { 0 -> 3; 3 -> 10; else -> 0 }
+        toast(if (timerSeconds == 0) "Timer off" else "${timerSeconds} second timer")
+    }
+
+    private fun toggleGrid() {
+        gridEnabled = !gridEnabled
+        if (::gridOverlay.isInitialized) gridOverlay.invalidate()
+        toast(if (gridEnabled) "Grid on" else "Grid off")
+    }
+
+    private fun adjustExposure(direction: Int) {
+        if (!::controller.isInitialized) {
+            toast("Camera is starting")
+            return
+        }
+        val info = controller.cameraInfo ?: return
+        val state = info.exposureState
+        val range = state.exposureCompensationRange
+        val next = (exposureIndex + direction).coerceIn(range.lower, range.upper)
+        exposureIndex = next
+        controller.cameraControl.setExposureCompensationIndex(next)
+        val ev = next * state.exposureCompensationStep.toFloat()
+        toast("Exposure ${if (ev >= 0) "+" else ""}${"%.1f".format(Locale.US, ev)} EV")
     }
 
     private fun toggleFlash() {
