@@ -224,7 +224,7 @@ class MainActivity : ComponentActivity() {
         val output = androidx.camera.video.MediaStoreOutputOptions.Builder(
             contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         ).setContentValues(values).build()
-        val audio = androidx.camera.video.AudioConfig.create(
+        val audio = androidx.camera.view.video.AudioConfig.create(
             ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         )
         recordingHandle = controller.startRecording(output, audio, ContextCompat.getMainExecutor(this)) { event ->
@@ -270,7 +270,6 @@ class MainActivity : ComponentActivity() {
 
     private fun startDocumentScanner() {
         val options = GmsDocumentScannerOptions.Builder()
-            .setCaptureMode(GmsDocumentScannerOptions.CAPTURE_MODE_MANUAL)
             .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
             .setGalleryImportAllowed(true)
             .setPageLimit(50)
