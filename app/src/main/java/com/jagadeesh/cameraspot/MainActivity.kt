@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
             background = roundedBackground(Color.argb(150, 15, 15, 18), dp(28))
         }
         val maxZoom = if (::controller.isInitialized)
-            (controller.cameraInfo.zoomState.value?.maxZoomRatio ?: 1f) else 4f
+            (controller.cameraInfo?.zoomState?.value?.maxZoomRatio ?: 1f) else 4f
         listOf(1f, 2f, 4f).filter { it <= maxZoom + 0.01f }.forEach { ratio ->
             zoomRow.addView(glassControl(if (ratio == 1f) "1×" else ratio.toInt().toString() + "×") {
                 setZoomRatio(ratio)
@@ -312,7 +312,7 @@ class MainActivity : ComponentActivity() {
 
     private fun setZoomRatio(ratio: Float) {
         if (!::controller.isInitialized) return
-        val state = controller.cameraInfo.zoomState.value ?: return
+        val state = controller.cameraInfo?.zoomState?.value ?: return
         val safeRatio = ratio.coerceIn(state.minZoomRatio, state.maxZoomRatio)
         controller.setZoomRatio(safeRatio)
     }
