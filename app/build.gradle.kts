@@ -15,11 +15,31 @@ android {
         versionName = "2.0.0"
     }
 
+    // Produce an ARM64-only APK for the requested Boltt Ace / modern Android target.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a")
+            isUniversalApk = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    // Debug signing makes this release-variant APK installable for device testing.
+    // Replace with a private upload keystore before Play Store distribution.
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
 }
 
 dependencies {
