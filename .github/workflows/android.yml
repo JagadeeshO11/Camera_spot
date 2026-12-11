@@ -67,19 +67,19 @@ jobs:
           fi
           for LIB in "${LIBS[@]}"; do
             echo "Checking $LIB"
-            readelf -lW "$LIB" | awk '
-              $1 == "LOAD" {
-                align = $NF
-                if (align !~ /^0x[0-9a-fA-F]+$/ || strtonum(align) < 16384) {
-                  print "FAIL: LOAD segment alignment below 16 KB:", align
-                  failed = 1
-                }
-                found = 1
-              }
-              END {
-                if (!found) { print "FAIL: no LOAD segments found"; failed = 1 }
-                exit failed
-              }'
+            python3 - "$LIB" <<'PY'
+          import re, subprocess, sys
+          path = sys.argv[1]
+          output = subprocess.check_output(["readelf", "-lW", path], text=True)
+          loads = [line.split()[-1] for line in output.splitlines()
+                   if re.match(r"\\s*LOAD\\s", line)]
+          if not loads:
+              raise SystemExit(f"FAIL: no LOAD segments found in {path}")
+          bad = [value for value in loads if not value.lower().startswith("0x") or int(value, 16) < 16384]
+          if bad:
+              raise SystemExit(f"FAIL: {path} has LOAD alignment below 16 KB: {bad}")
+          print(f"PASS: {path}: LOAD alignments {loads}")
+          PY
           done
 
       - name: Upload verified ARM64 release APK
