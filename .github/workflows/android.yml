@@ -4,6 +4,11 @@ on:
   push:
     branches:
       - main
+      - chore/release-hardening
+  pull_request:
+    branches:
+      - main
+      - chore/release-hardening
   workflow_dispatch:
 
 permissions:
@@ -11,7 +16,7 @@ permissions:
 
 jobs:
   build:
-    name: Build ARM64 release APK
+    name: Build and verify ARM64 release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -29,29 +34,55 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Install Android 36 SDK
-        run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Install Android 36 SDK and build tools
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Set up Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.11.1
 
-      - name: Verify build toolchain
-        run: |
-          java -version
-          gradle --version
-          sdkmanager --list_installed
-
-      - name: Build signed ARM64 release APK
+      - name: Build ARM64 release APK
         run: gradle :app:assembleRelease --stacktrace
 
-      - name: List generated APK
+      - name: Verify APK ZIP alignment (16 KB)
+        shell: bash
         run: |
-          find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print
+          APK="$(find app/build/outputs/apk/release -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$APK"
 
-      - name: Upload ARM64 release APK
+      - name: Verify native ELF LOAD segment alignment (16 KB)
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils
+          APK="$(find app/build/outputs/apk/release -type f -name '*.apk' -print -quit)"
+          mkdir -p "$RUNNER_TEMP/native-libs"
+          unzip -oq "$APK" 'lib/arm64-v8a/*.so' -d "$RUNNER_TEMP/native-libs"
+          mapfile -t LIBS < <(find "$RUNNER_TEMP/native-libs" -name '*.so' -type f)
+          if [ "${#LIBS[@]}" -eq 0 ]; then
+            echo "No ARM64 native libraries found in APK."
+            exit 1
+          fi
+          for LIB in "${LIBS[@]}"; do
+            echo "Checking $LIB"
+            python3 - "$LIB" <<'PY'
+          import re, subprocess, sys
+          path = sys.argv[1]
+          output = subprocess.check_output(["readelf", "-lW", path], text=True)
+          loads = [line.split()[-1] for line in output.splitlines()
+                   if re.match(r"\s*LOAD\s", line)]
+          if not loads:
+              raise SystemExit(f"FAIL: no LOAD segments found in {path}")
+          bad = [value for value in loads if not value.lower().startswith("0x") or int(value, 16) < 16384]
+          if bad:
+              raise SystemExit(f"FAIL: {path} has LOAD alignment below 16 KB: {bad}")
+          print(f"PASS: {path}: LOAD alignments {loads}")
+          PY
+          done
+
+      - name: Upload verified ARM64 release APK
         uses: actions/upload-artifact@v4
         with:
           name: Camera-Spot-NXT-arm64-v8a-release

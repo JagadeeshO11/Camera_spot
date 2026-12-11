@@ -10,7 +10,7 @@ android {
     defaultConfig {
         applicationId = "com.jagadeesh.cameraspot"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 2
         versionName = "2.0.0"
     }

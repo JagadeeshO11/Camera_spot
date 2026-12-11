@@ -2,6 +2,7 @@ package com.jagadeesh.cameraspot
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -14,6 +15,7 @@ import android.os.Looper
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.provider.MediaStore
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -29,6 +31,8 @@ import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.activity.ComponentActivity
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
@@ -54,10 +58,30 @@ class MainActivity : ComponentActivity() {
     private var recordingHandle: androidx.camera.video.Recording? = null
 
     private val permissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        if (grants[Manifest.permission.CAMERA] == true) startCamera()
-        else toast("Camera permission is required")
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startCamera()
+        else showPermissionRecovery(
+            "Camera access is needed for the live preview and photo capture. You can retry or enable it in Settings."
+        )
+    }
+
+    private val legacyStoragePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) toast("Legacy storage permission denied. Saving may fail on Android 9 and older.")
+    }
+
+    private val audioPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) beginVideoRecording(withAudio = true)
+        else AlertDialog.Builder(this)
+            .setTitle("Microphone permission denied")
+            .setMessage("Video can still be recorded without sound.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Record silently") { _, _ -> beginVideoRecording(withAudio = false) }
+            .show()
     }
 
     private val scannerLauncher = registerForActivityResult(
@@ -66,8 +90,10 @@ class MainActivity : ComponentActivity() {
         if (result.resultCode == Activity.RESULT_OK) {
             val scan = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
             val pdf = scan?.pdf
-            if (pdf != null) toast("PDF scanned: ${pdf.pageCount} page(s)")
-            else toast("Scan completed")
+            if (pdf != null) saveScannedPdf(pdf.uri, pdf.pageCount)
+            else toast("Scan finished, but no PDF was returned")
+        } else {
+            toast("Document scan cancelled")
         }
     }
 
@@ -80,7 +106,7 @@ class MainActivity : ComponentActivity() {
     private fun buildCameraUi() {
         // Keep Android's status and navigation bars owned by the system.
         // App content is laid out in the safe area instead of drawing under them.
-        WindowCompat.setDecorFitsSystemWindows(window, true)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -216,6 +242,23 @@ class MainActivity : ComponentActivity() {
         root.addView(bottomPanel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
 
         setContentView(root)
+        // Keep the camera preview edge-to-edge while keeping every control inside
+        // the system-bar safe area on Android 15/16.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            (topBar.layoutParams as FrameLayout.LayoutParams).apply { topMargin = bars.top }
+                .also { topBar.layoutParams = it }
+            (bottomPanel.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = bars.bottom }
+                .also { bottomPanel.layoutParams = it }
+            // The zoom row floats above the bottom controls, not behind the gesture bar.
+            root.post {
+                (zoomRow.layoutParams as FrameLayout.LayoutParams).apply {
+                    bottomMargin = bottomPanel.height + bars.bottom + dp(12)
+                }.also { zoomRow.layoutParams = it }
+            }
+            insets
+        }
+        ViewCompat.requestApplyInsets(root)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -255,23 +298,53 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestCameraPermissions() {
-        val needed = mutableListOf(Manifest.permission.CAMERA)
-        if (Build.VERSION.SDK_INT <= 32 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
-        ) needed.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
-            needed.add(Manifest.permission.RECORD_AUDIO)
-        if (needed.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }) startCamera()
-        else permissionLauncher.launch(needed.toTypedArray())
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            startCamera()
+        } else {
+            permissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun showPermissionRecovery(message: String) {
+        AlertDialog.Builder(this)
+            .setTitle("Camera permission needed")
+            .setMessage(message)
+            .setNegativeButton("Not now", null)
+            .setNeutralButton("Settings") { _, _ ->
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", packageName, null)
+                })
+            }
+            .setPositiveButton("Try again") { _, _ ->
+                permissionLauncher.launch(Manifest.permission.CAMERA)
+            }
+            .show()
     }
 
     private fun startCamera() {
-        controller = LifecycleCameraController(this)
-        controller.cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
-        controller.setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE)
-        controller.imageCaptureMode = androidx.camera.core.ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
-        preview.controller = controller
-        controller.bindToLifecycle(this)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
+        try {
+            controller = LifecycleCameraController(this)
+            controller.cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
+            controller.setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE)
+            controller.imageCaptureMode = androidx.camera.core.ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
+            preview.controller = controller
+            controller.bindToLifecycle(this)
+            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+            ) {
+                legacyStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            }
+        } catch (error: Exception) {
+            toast("Camera could not start: ${error.localizedMessage ?: "Check camera availability"}")
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
+            !::controller.isInitialized
+        ) startCamera()
     }
 
     private fun capturePhoto() {
@@ -317,6 +390,15 @@ class MainActivity : ComponentActivity() {
             modeLabel.text = "VIDEO"
             return
         }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        beginVideoRecording(withAudio = true)
+    }
+
+    private fun beginVideoRecording(withAudio: Boolean) {
+        if (!::controller.isInitialized || recording) return
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "CameraSpot_$stamp.mp4")
@@ -326,9 +408,7 @@ class MainActivity : ComponentActivity() {
         val output = androidx.camera.video.MediaStoreOutputOptions.Builder(
             contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         ).setContentValues(values).build()
-        val audio = androidx.camera.view.video.AudioConfig.create(
-            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        )
+        val audio = androidx.camera.view.video.AudioConfig.create(withAudio)
         recordingHandle = controller.startRecording(output, audio, ContextCompat.getMainExecutor(this)) { event ->
             if (event is androidx.camera.video.VideoRecordEvent.Finalize) {
                 recording = false
@@ -397,8 +477,18 @@ class MainActivity : ComponentActivity() {
 
     private fun switchCamera() {
         if (!::controller.isInitialized) return
-        controller.cameraSelector = if (controller.cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA)
+        if (recording) {
+            toast("Stop recording before switching cameras")
+            return
+        }
+        val nextSelector = if (controller.cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA)
             CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+        try {
+            controller.cameraSelector = nextSelector
+            flashOn = false
+        } catch (error: Exception) {
+            toast("Camera switch unavailable: ${error.localizedMessage ?: "Lens not supported"}")
+        }
     }
 
     private fun setZoomRatio(ratio: Float) {
@@ -419,7 +509,47 @@ class MainActivity : ComponentActivity() {
             .addOnSuccessListener { sender ->
                 scannerLauncher.launch(IntentSenderRequest.Builder(sender).build())
             }
-            .addOnFailureListener { error -> toast("Scanner unavailable: ${error.localizedMessage}") }
+            .addOnFailureListener { error ->
+                AlertDialog.Builder(this)
+                    .setTitle("Document scanner unavailable")
+                    .setMessage("Google Play services may need an update or the scanner module may need to download. Check your connection and try again. Details: ${error.localizedMessage ?: "Unknown error"}")
+                    .setPositiveButton("OK", null)
+                    .show()
+            }
+    }
+
+    private fun saveScannedPdf(sourceUri: Uri, pageCount: Int) {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        try {
+            val input = contentResolver.openInputStream(sourceUri)
+                ?: throw IllegalStateException("Scanner did not provide a readable PDF")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, "CameraSpot_Scan_$stamp.pdf")
+                    put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/CameraSpot")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val destination = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Could not create PDF in Downloads")
+                input.use { source ->
+                    contentResolver.openOutputStream(destination)?.use { output ->
+                        source.copyTo(output)
+                    } ?: throw IllegalStateException("Could not write PDF")
+                }
+                val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                contentResolver.update(destination, ready, null, null)
+            } else {
+                val folder = java.io.File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS), "CameraSpot")
+                if (!folder.exists() && !folder.mkdirs()) throw IllegalStateException("Could not create PDF folder")
+                input.use { source ->
+                    java.io.File(folder, "CameraSpot_Scan_$stamp.pdf").outputStream().use { output -> source.copyTo(output) }
+                }
+            }
+            toast("PDF saved ($pageCount pages)")
+        } catch (error: Exception) {
+            toast("PDF save failed: ${error.localizedMessage ?: "Unknown error"}")
+        }
     }
 
     private fun openGallery() {
@@ -436,7 +566,9 @@ class MainActivity : ComponentActivity() {
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
     override fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
         if (recording) recordingHandle?.stop()
+        if (::preview.isInitialized) preview.controller = null
         super.onDestroy()
     }
 }
