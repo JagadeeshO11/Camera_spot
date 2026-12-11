@@ -310,12 +310,24 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startCamera() {
-        controller = LifecycleCameraController(this)
-        controller.cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
-        controller.setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE)
-        controller.imageCaptureMode = androidx.camera.core.ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
-        preview.controller = controller
-        controller.bindToLifecycle(this)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
+        try {
+            controller = LifecycleCameraController(this)
+            controller.cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
+            controller.setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE)
+            controller.imageCaptureMode = androidx.camera.core.ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
+            preview.controller = controller
+            controller.bindToLifecycle(this)
+        } catch (error: Exception) {
+            toast("Camera could not start: ${error.localizedMessage ?: "Check camera availability"}")
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED &&
+            !::controller.isInitialized
+        ) startCamera()
     }
 
     private fun capturePhoto() {
