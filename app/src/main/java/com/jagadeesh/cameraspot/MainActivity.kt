@@ -384,10 +384,12 @@ class MainActivity : ComponentActivity() {
         try {
             controller = LifecycleCameraController(this)
             controller.cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
-            controller.setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE)
+            controller.setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE or CameraController.IMAGE_ANALYSIS)
             controller.imageCaptureMode = androidx.camera.core.ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
             preview.controller = controller
             controller.bindToLifecycle(this)
+            barcodeAnalyzer = BarcodeAnalyzer { value -> runOnUiThread { showBarcodeResult(value) } }
+            controller.setImageAnalysisAnalyzer(analysisExecutor, barcodeAnalyzer!!)
             if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
                 ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
             ) {
@@ -408,9 +410,7 @@ class MainActivity : ComponentActivity() {
     private fun capturePhoto() {
         if (!::controller.isInitialized) return
         if (timerSeconds > 0) {
-            val delay = timerSeconds
-            toast("Photo in ${delay} seconds")
-            mainHandler.postDelayed({ capturePhotoNow() }, delay * 1000L)
+            runCaptureCountdown(timerSeconds)
             return
         }
         capturePhotoNow()
@@ -430,6 +430,12 @@ class MainActivity : ComponentActivity() {
         controller.takePicture(options, ContextCompat.getMainExecutor(this),
             object : androidx.camera.core.ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(result: androidx.camera.core.ImageCapture.OutputFileResults) {
+                    recentUri = result.savedUri
+                    recentMime = "image/*"
+                    result.savedUri?.let { thumbnail.setImageURI(it) }
+                    shutter.animate().alpha(0.35f).setDuration(70).withEndAction {
+                        shutter.animate().alpha(1f).setDuration(150).start()
+                    }.start()
                     toast("Photo saved")
                 }
                 override fun onError(error: androidx.camera.core.ImageCaptureException) {
@@ -444,6 +450,7 @@ class MainActivity : ComponentActivity() {
             recordingHandle?.stop()
             recordingHandle = null
             recording = false
+            stopRecordingTicker()
             shutter.text = "●"
             modeLabel.text = "VIDEO"
             return
@@ -470,6 +477,7 @@ class MainActivity : ComponentActivity() {
         recordingHandle = controller.startRecording(output, audio, ContextCompat.getMainExecutor(this)) { event ->
             if (event is androidx.camera.video.VideoRecordEvent.Finalize) {
                 recording = false
+                stopRecordingTicker()
                 shutter.text = "●"
                 modeLabel.text = "VIDEO"
                 if (!event.hasError()) toast("Video saved")
@@ -477,6 +485,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         recording = true
+        recordingStartedAt = System.currentTimeMillis()
+        recordingPill.visibility = View.VISIBLE
+        startRecordingTicker()
         shutter.text = "■"
         modeLabel.text = "RECORDING"
     }
@@ -486,6 +497,7 @@ class MainActivity : ComponentActivity() {
         videoMode = video
         proMode = false
         modeLabel.text = if (video) "VIDEO" else "PHOTO"
+        barcodePill.visibility = View.GONE
         shutter.contentDescription = if (video) "Start video recording" else "Capture photo"
         shutter.text = "●"
     }
