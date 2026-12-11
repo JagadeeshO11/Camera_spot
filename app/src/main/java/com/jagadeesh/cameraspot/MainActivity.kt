@@ -515,7 +515,9 @@ class MainActivity : ComponentActivity() {
             } else {
                 val folder = java.io.File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS), "CameraSpot")
                 if (!folder.exists() && !folder.mkdirs()) throw IllegalStateException("Could not create PDF folder")
-                input.use { source -> java.io.File(folder, "CameraSpot_Scan_$stamp.pdf").outputStream().use(source::copyTo) }
+                input.use { source ->
+                    java.io.File(folder, "CameraSpot_Scan_$stamp.pdf").outputStream().use { output -> source.copyTo(output) }
+                }
             }
             toast("PDF saved ($pageCount pages)")
         } catch (error: Exception) {
