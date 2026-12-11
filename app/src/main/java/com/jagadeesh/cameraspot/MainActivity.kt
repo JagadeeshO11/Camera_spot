@@ -66,6 +66,12 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private val legacyStoragePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) toast("Legacy storage permission denied. Saving may fail on Android 9 and older.")
+    }
+
     private val audioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -324,6 +330,11 @@ class MainActivity : ComponentActivity() {
             controller.imageCaptureMode = androidx.camera.core.ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
             preview.controller = controller
             controller.bindToLifecycle(this)
+            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+            ) {
+                legacyStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            }
         } catch (error: Exception) {
             toast("Camera could not start: ${error.localizedMessage ?: "Check camera availability"}")
         }
