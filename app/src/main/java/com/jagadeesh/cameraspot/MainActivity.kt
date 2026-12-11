@@ -245,28 +245,38 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(18), dp(8), dp(18), dp(8))
             background = roundedBackground(Color.argb(65, 255, 255, 255), dp(24))
         }
-        modeRow.addView(modeLabel)
-        modeRow.addView(glassControl("VIDEO") { setMode(true) })
-        modeRow.addView(glassControl("PRO") { setProMode() })
+        modeRow.addView(glassControl("Photo") { setMode(false) })
+        modeRow.addView(glassControl("Video") { setMode(true) })
+        modeRow.addView(glassControl("Scan") { startDocumentScanner() })
         bottomPanel.addView(modeRow)
 
         val toolsRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(12))
         }
-        toolsRow.addView(glassControl("TIMER OFF") { cycleTimer() })
-        toolsRow.addView(glassControl("GRID OFF") { toggleGrid() })
-        toolsRow.addView(glassControl("EV −") { adjustExposure(-1) })
-        toolsRow.addView(glassControl("EV +") { adjustExposure(1) })
+        val exposure = SeekBar(this).apply {
+            max = 24; progress = 12; contentDescription = "Exposure compensation"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { if (fromUser) setExposureFromSlider(progress) }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        toolsRow.addView(TextView(this).apply { text = "EV"; setTextColor(Color.LTGRAY); textSize = 11f })
+        toolsRow.addView(exposure, LinearLayout.LayoutParams(dp(190), dp(36)))
         bottomPanel.addView(toolsRow)
 
         val captureRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER
             orientation = LinearLayout.HORIZONTAL
         }
-        val gallery = glassControl("▣") { openGallery() }
-        val scan = glassControl("▤") { startDocumentScanner() }
-        captureRow.addView(gallery, LinearLayout.LayoutParams(dp(58), dp(54)))
+        thumbnail = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackground(roundedBackground(Color.DKGRAY, dp(14)))
+            contentDescription = "Recent capture"
+            setOnClickListener { openRecentCapture() }
+        }
+        captureRow.addView(thumbnail, LinearLayout.LayoutParams(dp(54), dp(54)))
         shutter = Button(this).apply {
             text = "●"
             textSize = 29f
@@ -280,9 +290,14 @@ class MainActivity : ComponentActivity() {
         val shutterParams = LinearLayout.LayoutParams(dp(76), dp(76))
         shutterParams.setMargins(dp(28), 0, dp(28), 0)
         captureRow.addView(shutter, shutterParams)
-        captureRow.addView(scan, LinearLayout.LayoutParams(dp(58), dp(54)))
+        captureRow.addView(glassControl("▣") { openGallery() }, LinearLayout.LayoutParams(dp(54), dp(54)))
         bottomPanel.addView(captureRow)
         root.addView(bottomPanel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        barcodePill = glassControl("QR detected") { }
+        barcodePill.visibility = View.GONE
+        val barcodeParams = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM)
+        barcodeParams.bottomMargin = dp(250)
+        root.addView(barcodePill, barcodeParams)
 
         setContentView(root)
         // Keep the camera preview edge-to-edge while keeping every control inside
