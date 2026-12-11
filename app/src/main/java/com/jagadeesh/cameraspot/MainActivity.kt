@@ -22,10 +22,17 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.SeekBar
+import android.widget.ImageView
+import android.view.MotionEvent
 import android.widget.Toast
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.ImageAnalysis
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.Executors
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
@@ -53,6 +60,20 @@ class MainActivity : ComponentActivity() {
     private var gridEnabled = false
     private var timerSeconds = 0
     private var exposureIndex = 0
+    private var flashModeIndex = 0
+    private val flashModes = listOf("Auto", "On", "Off", "Torch")
+    private var aspectIndex = 0
+    private val aspectModes = listOf("4:3", "16:9", "1:1")
+    private var recordingStartedAt = 0L
+    private var recordingTicker: Runnable? = null
+    private var recentUri: Uri? = null
+    private var recentMime = "image/*"
+    private var barcodeAnalyzer: BarcodeAnalyzer? = null
+    private val analysisExecutor = Executors.newSingleThreadExecutor()
+    private lateinit var barcodePill: TextView
+    private lateinit var recordingPill: TextView
+    private lateinit var focusRing: FocusRingView
+    private lateinit var thumbnail: ImageView
     private lateinit var gridOverlay: View
     private val mainHandler = Handler(Looper.getMainLooper())
     private var recordingHandle: androidx.camera.video.Recording? = null
