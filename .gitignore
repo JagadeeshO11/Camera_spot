@@ -1,11 +1,21 @@
-# Gradle and Android build outputs
+# Gradle
 .gradle/
+build/
 **/build/
-local.properties
-*.iml
+
+# Android Studio / IntelliJ
 .idea/
-.DS_Store
-# Never commit signing material
+*.iml
+local.properties
+.externalNativeBuild/
+.cxx/
+
+# Signing material and local secrets
 *.jks
 *.keystore
 key.properties
+*.pem
+
+# OS/editor files
+.DS_Store
+Thumbs.db
