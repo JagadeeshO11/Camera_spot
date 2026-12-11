@@ -306,6 +306,10 @@ class MainActivity : ComponentActivity() {
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             (topBar.layoutParams as FrameLayout.LayoutParams).apply { topMargin = bars.top }
                 .also { topBar.layoutParams = it }
+            (utilityRow.layoutParams as FrameLayout.LayoutParams).apply { topMargin = bars.top + dp(72) }
+                .also { utilityRow.layoutParams = it }
+            (recordingPill.layoutParams as FrameLayout.LayoutParams).apply { topMargin = bars.top + dp(132) }
+                .also { recordingPill.layoutParams = it }
             (bottomPanel.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = bars.bottom }
                 .also { bottomPanel.layoutParams = it }
             // The zoom row floats above the bottom controls, not behind the gesture bar.
@@ -590,12 +594,14 @@ class MainActivity : ComponentActivity() {
 
     private fun saveScannedPdf(sourceUri: Uri, pageCount: Int) {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val fileName = "CameraSpot_Scan_$stamp.pdf"
         try {
             val input = contentResolver.openInputStream(sourceUri)
                 ?: throw IllegalStateException("Scanner did not provide a readable PDF")
+            var savedUri: Uri
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, "CameraSpot_Scan_$stamp.pdf")
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
                     put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
                     put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/CameraSpot")
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
@@ -603,19 +609,23 @@ class MainActivity : ComponentActivity() {
                 val destination = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                     ?: throw IllegalStateException("Could not create PDF in Downloads")
                 input.use { source ->
-                    contentResolver.openOutputStream(destination)?.use { output ->
-                        source.copyTo(output)
-                    } ?: throw IllegalStateException("Could not write PDF")
+                    contentResolver.openOutputStream(destination)?.use { output -> source.copyTo(output) }
+                        ?: throw IllegalStateException("Could not write PDF")
                 }
                 val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
                 contentResolver.update(destination, ready, null, null)
+                savedUri = destination
             } else {
                 val folder = java.io.File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS), "CameraSpot")
                 if (!folder.exists() && !folder.mkdirs()) throw IllegalStateException("Could not create PDF folder")
-                input.use { source ->
-                    java.io.File(folder, "CameraSpot_Scan_$stamp.pdf").outputStream().use { output -> source.copyTo(output) }
-                }
+                val file = java.io.File(folder, fileName)
+                input.use { source -> file.outputStream().use { output -> source.copyTo(output) } }
+                savedUri = Uri.fromFile(file)
             }
+            recentUri = savedUri
+            recentMime = "application/pdf"
+            thumbnail.setImageResource(android.R.drawable.ic_menu_save)
+            showPdfActions(savedUri, fileName, pageCount)
             toast("PDF saved ($pageCount pages)")
         } catch (error: Exception) {
             toast("PDF save failed: ${error.localizedMessage ?: "Unknown error"}")
