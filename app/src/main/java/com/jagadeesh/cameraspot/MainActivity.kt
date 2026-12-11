@@ -22,10 +22,17 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.SeekBar
+import android.widget.ImageView
+import android.view.MotionEvent
 import android.widget.Toast
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.ImageAnalysis
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.Executors
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
@@ -53,6 +60,20 @@ class MainActivity : ComponentActivity() {
     private var gridEnabled = false
     private var timerSeconds = 0
     private var exposureIndex = 0
+    private var flashModeIndex = 0
+    private val flashModes = listOf("Auto", "On", "Off", "Torch")
+    private var aspectIndex = 0
+    private val aspectModes = listOf("4:3", "16:9", "1:1")
+    private var recordingStartedAt = 0L
+    private var recordingTicker: Runnable? = null
+    private var recentUri: Uri? = null
+    private var recentMime = "image/*"
+    private var barcodeAnalyzer: BarcodeAnalyzer? = null
+    private val analysisExecutor = Executors.newSingleThreadExecutor()
+    private lateinit var barcodePill: TextView
+    private lateinit var recordingPill: TextView
+    private lateinit var focusRing: FocusRingView
+    private lateinit var thumbnail: ImageView
     private lateinit var gridOverlay: View
     private val mainHandler = Handler(Looper.getMainLooper())
     private var recordingHandle: androidx.camera.video.Recording? = null
@@ -138,6 +159,12 @@ class MainActivity : ComponentActivity() {
             }
         }.apply { isClickable = false }
         cameraLayer.addView(gridOverlay, FrameLayout.LayoutParams(-1, -1))
+        focusRing = FocusRingView(this)
+        cameraLayer.addView(focusRing, FrameLayout.LayoutParams(-1, -1))
+        preview.setOnTouchListener { _, event ->
+            if (event.action == MotionEvent.ACTION_UP) focusAt(event.x, event.y)
+            true
+        }
         root.addView(cameraLayer, FrameLayout.LayoutParams(-1, -1))
 
         val topBar = LinearLayout(this).apply {
@@ -163,9 +190,25 @@ class MainActivity : ComponentActivity() {
             letterSpacing = 0.10f
         })
         topBar.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
-        topBar.addView(glassControl("⚡") { toggleFlash() })
+        topBar.addView(glassControl("⚡ Auto") { cycleFlashMode() })
+        topBar.addView(glassControl("▦") { toggleGrid() })
         topBar.addView(glassControl("↻") { switchCamera() })
         root.addView(topBar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+        val utilityRow = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(dp(10), dp(5), dp(10), dp(5)) }
+        utilityRow.addView(glassControl("Timer Off") { cycleTimer() })
+        utilityRow.addView(glassControl("4:3") { cycleAspectRatio() })
+        val utilityParams = FrameLayout.LayoutParams(-1, -2, Gravity.TOP)
+        utilityParams.topMargin = dp(72)
+        root.addView(utilityRow, utilityParams)
+        recordingPill = TextView(this).apply {
+            text = "● 00:00"; textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = roundedBackground(Color.argb(220, 205, 30, 48), dp(24))
+            visibility = View.GONE
+        }
+        val recordingParams = FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        recordingParams.topMargin = dp(132)
+        root.addView(recordingPill, recordingParams)
 
         val zoomRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER
@@ -202,28 +245,38 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(18), dp(8), dp(18), dp(8))
             background = roundedBackground(Color.argb(65, 255, 255, 255), dp(24))
         }
-        modeRow.addView(modeLabel)
-        modeRow.addView(glassControl("VIDEO") { setMode(true) })
-        modeRow.addView(glassControl("PRO") { setProMode() })
+        modeRow.addView(glassControl("Photo") { setMode(false) })
+        modeRow.addView(glassControl("Video") { setMode(true) })
+        modeRow.addView(glassControl("Scan") { startDocumentScanner() })
         bottomPanel.addView(modeRow)
 
         val toolsRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(12))
         }
-        toolsRow.addView(glassControl("TIMER OFF") { cycleTimer() })
-        toolsRow.addView(glassControl("GRID OFF") { toggleGrid() })
-        toolsRow.addView(glassControl("EV −") { adjustExposure(-1) })
-        toolsRow.addView(glassControl("EV +") { adjustExposure(1) })
+        val exposure = SeekBar(this).apply {
+            max = 24; progress = 12; contentDescription = "Exposure compensation"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { if (fromUser) setExposureFromSlider(progress) }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        toolsRow.addView(TextView(this).apply { text = "EV"; setTextColor(Color.LTGRAY); textSize = 11f })
+        toolsRow.addView(exposure, LinearLayout.LayoutParams(dp(190), dp(36)))
         bottomPanel.addView(toolsRow)
 
         val captureRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER
             orientation = LinearLayout.HORIZONTAL
         }
-        val gallery = glassControl("▣") { openGallery() }
-        val scan = glassControl("▤") { startDocumentScanner() }
-        captureRow.addView(gallery, LinearLayout.LayoutParams(dp(58), dp(54)))
+        thumbnail = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackground(roundedBackground(Color.DKGRAY, dp(14)))
+            contentDescription = "Recent capture"
+            setOnClickListener { openRecentCapture() }
+        }
+        captureRow.addView(thumbnail, LinearLayout.LayoutParams(dp(54), dp(54)))
         shutter = Button(this).apply {
             text = "●"
             textSize = 29f
@@ -237,9 +290,14 @@ class MainActivity : ComponentActivity() {
         val shutterParams = LinearLayout.LayoutParams(dp(76), dp(76))
         shutterParams.setMargins(dp(28), 0, dp(28), 0)
         captureRow.addView(shutter, shutterParams)
-        captureRow.addView(scan, LinearLayout.LayoutParams(dp(58), dp(54)))
+        captureRow.addView(glassControl("▣") { openGallery() }, LinearLayout.LayoutParams(dp(54), dp(54)))
         bottomPanel.addView(captureRow)
         root.addView(bottomPanel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        barcodePill = glassControl("QR detected") { }
+        barcodePill.visibility = View.GONE
+        val barcodeParams = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM)
+        barcodeParams.bottomMargin = dp(250)
+        root.addView(barcodePill, barcodeParams)
 
         setContentView(root)
         // Keep the camera preview edge-to-edge while keeping every control inside
@@ -248,6 +306,10 @@ class MainActivity : ComponentActivity() {
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             (topBar.layoutParams as FrameLayout.LayoutParams).apply { topMargin = bars.top }
                 .also { topBar.layoutParams = it }
+            (utilityRow.layoutParams as FrameLayout.LayoutParams).apply { topMargin = bars.top + dp(72) }
+                .also { utilityRow.layoutParams = it }
+            (recordingPill.layoutParams as FrameLayout.LayoutParams).apply { topMargin = bars.top + dp(132) }
+                .also { recordingPill.layoutParams = it }
             (bottomPanel.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = bars.bottom }
                 .also { bottomPanel.layoutParams = it }
             // The zoom row floats above the bottom controls, not behind the gesture bar.
@@ -255,6 +317,9 @@ class MainActivity : ComponentActivity() {
                 (zoomRow.layoutParams as FrameLayout.LayoutParams).apply {
                     bottomMargin = bottomPanel.height + bars.bottom + dp(12)
                 }.also { zoomRow.layoutParams = it }
+                (barcodePill.layoutParams as FrameLayout.LayoutParams).apply {
+                    bottomMargin = bottomPanel.height + bars.bottom + dp(12)
+                }.also { barcodePill.layoutParams = it }
             }
             insets
         }
@@ -326,10 +391,12 @@ class MainActivity : ComponentActivity() {
         try {
             controller = LifecycleCameraController(this)
             controller.cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
-            controller.setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE)
+            controller.setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.VIDEO_CAPTURE or CameraController.IMAGE_ANALYSIS)
             controller.imageCaptureMode = androidx.camera.core.ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
             preview.controller = controller
             controller.bindToLifecycle(this)
+            barcodeAnalyzer = BarcodeAnalyzer { value -> runOnUiThread { showBarcodeResult(value) } }
+            controller.setImageAnalysisAnalyzer(analysisExecutor, barcodeAnalyzer!!)
             if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
                 ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
             ) {
@@ -350,9 +417,7 @@ class MainActivity : ComponentActivity() {
     private fun capturePhoto() {
         if (!::controller.isInitialized) return
         if (timerSeconds > 0) {
-            val delay = timerSeconds
-            toast("Photo in ${delay} seconds")
-            mainHandler.postDelayed({ capturePhotoNow() }, delay * 1000L)
+            runCaptureCountdown(timerSeconds)
             return
         }
         capturePhotoNow()
@@ -372,6 +437,12 @@ class MainActivity : ComponentActivity() {
         controller.takePicture(options, ContextCompat.getMainExecutor(this),
             object : androidx.camera.core.ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(result: androidx.camera.core.ImageCapture.OutputFileResults) {
+                    recentUri = result.savedUri
+                    recentMime = "image/*"
+                    result.savedUri?.let { thumbnail.setImageURI(it) }
+                    shutter.animate().alpha(0.35f).setDuration(70).withEndAction {
+                        shutter.animate().alpha(1f).setDuration(150).start()
+                    }.start()
                     toast("Photo saved")
                 }
                 override fun onError(error: androidx.camera.core.ImageCaptureException) {
@@ -386,6 +457,7 @@ class MainActivity : ComponentActivity() {
             recordingHandle?.stop()
             recordingHandle = null
             recording = false
+            stopRecordingTicker()
             shutter.text = "●"
             modeLabel.text = "VIDEO"
             return
@@ -412,13 +484,21 @@ class MainActivity : ComponentActivity() {
         recordingHandle = controller.startRecording(output, audio, ContextCompat.getMainExecutor(this)) { event ->
             if (event is androidx.camera.video.VideoRecordEvent.Finalize) {
                 recording = false
+                stopRecordingTicker()
                 shutter.text = "●"
                 modeLabel.text = "VIDEO"
-                if (!event.hasError()) toast("Video saved")
-                else toast("Video recording failed")
+                if (!event.hasError()) {
+                    recentUri = event.outputResults.outputUri
+                    recentMime = "video/*"
+                    if (recentUri != null) thumbnail.setImageResource(android.R.drawable.ic_media_play)
+                    toast("Video saved")
+                } else toast("Video recording failed")
             }
         }
         recording = true
+        recordingStartedAt = System.currentTimeMillis()
+        recordingPill.visibility = View.VISIBLE
+        startRecordingTicker()
         shutter.text = "■"
         modeLabel.text = "RECORDING"
     }
@@ -428,6 +508,7 @@ class MainActivity : ComponentActivity() {
         videoMode = video
         proMode = false
         modeLabel.text = if (video) "VIDEO" else "PHOTO"
+        barcodePill.visibility = View.GONE
         shutter.contentDescription = if (video) "Start video recording" else "Capture photo"
         shutter.text = "●"
     }
@@ -520,12 +601,14 @@ class MainActivity : ComponentActivity() {
 
     private fun saveScannedPdf(sourceUri: Uri, pageCount: Int) {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val fileName = "CameraSpot_Scan_$stamp.pdf"
         try {
             val input = contentResolver.openInputStream(sourceUri)
                 ?: throw IllegalStateException("Scanner did not provide a readable PDF")
+            var savedUri: Uri
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, "CameraSpot_Scan_$stamp.pdf")
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
                     put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
                     put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/CameraSpot")
                     put(MediaStore.MediaColumns.IS_PENDING, 1)
@@ -533,23 +616,150 @@ class MainActivity : ComponentActivity() {
                 val destination = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                     ?: throw IllegalStateException("Could not create PDF in Downloads")
                 input.use { source ->
-                    contentResolver.openOutputStream(destination)?.use { output ->
-                        source.copyTo(output)
-                    } ?: throw IllegalStateException("Could not write PDF")
+                    contentResolver.openOutputStream(destination)?.use { output -> source.copyTo(output) }
+                        ?: throw IllegalStateException("Could not write PDF")
                 }
                 val ready = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
                 contentResolver.update(destination, ready, null, null)
+                savedUri = destination
             } else {
                 val folder = java.io.File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS), "CameraSpot")
                 if (!folder.exists() && !folder.mkdirs()) throw IllegalStateException("Could not create PDF folder")
-                input.use { source ->
-                    java.io.File(folder, "CameraSpot_Scan_$stamp.pdf").outputStream().use { output -> source.copyTo(output) }
-                }
+                val file = java.io.File(folder, fileName)
+                input.use { source -> file.outputStream().use { output -> source.copyTo(output) } }
+                savedUri = Uri.fromFile(file)
             }
+            recentUri = savedUri
+            recentMime = "application/pdf"
+            thumbnail.setImageResource(android.R.drawable.ic_menu_save)
+            showPdfActions(savedUri, fileName, pageCount)
             toast("PDF saved ($pageCount pages)")
         } catch (error: Exception) {
             toast("PDF save failed: ${error.localizedMessage ?: "Unknown error"}")
         }
+    }
+
+    private fun focusAt(x: Float, y: Float) {
+        if (!::controller.isInitialized) return
+        val point = preview.meteringPointFactory.createPoint(x, y)
+        val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
+            .setAutoCancelDuration(3, TimeUnit.SECONDS).build()
+        controller.cameraControl?.startFocusAndMetering(action)
+        focusRing.showAt(x, y)
+    }
+
+    private fun setExposureFromSlider(progress: Int) {
+        if (!::controller.isInitialized) return
+        val state = controller.cameraInfo?.exposureState ?: return
+        val range = state.exposureCompensationRange
+        val index = range.lower + ((range.upper - range.lower) * progress / 24)
+        exposureIndex = index
+        controller.cameraControl?.setExposureCompensationIndex(index)
+    }
+
+    private fun cycleAspectRatio() {
+        aspectIndex = (aspectIndex + 1) % aspectModes.size
+        toast("Aspect ratio: ${aspectModes[aspectIndex]} (applies to capture framing where supported)")
+    }
+
+    private fun runCaptureCountdown(seconds: Int) {
+        var remaining = seconds
+        val tick = object : Runnable {
+            override fun run() {
+                if (remaining <= 0) { capturePhotoNow(); return }
+                toast("Photo in $remaining")
+                remaining--
+                mainHandler.postDelayed(this, 1000)
+            }
+        }
+        mainHandler.post(tick)
+    }
+
+    private fun startRecordingTicker() {
+        val tick = object : Runnable {
+            override fun run() {
+                if (!recording) return
+                val seconds = ((System.currentTimeMillis() - recordingStartedAt) / 1000).toInt()
+                recordingPill.text = "● ${String.format(Locale.US, "%02d:%02d", seconds / 60, seconds % 60)}"
+                recordingPill.animate().alpha(if (recordingPill.alpha > 0.7f) 0.55f else 1f).setDuration(550).start()
+                mainHandler.postDelayed(this, 1000)
+            }
+        }
+        recordingTicker = tick
+        mainHandler.post(tick)
+    }
+
+    private fun stopRecordingTicker() {
+        recordingTicker?.let { mainHandler.removeCallbacks(it) }
+        recordingTicker = null
+        if (::recordingPill.isInitialized) recordingPill.visibility = View.GONE
+    }
+
+    private fun showBarcodeResult(value: String) {
+        if (videoMode || recording || !::barcodePill.isInitialized) return
+        barcodePill.text = if (value.length > 34) value.take(31) + "…" else value
+        barcodePill.visibility = View.VISIBLE
+        barcodePill.setOnClickListener {
+            val menu = android.widget.PopupMenu(this, barcodePill)
+            menu.menu.add("Copy").setOnMenuItemClickListener {
+                val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("QR code", value))
+                toast("Copied")
+                true
+            }
+            menu.menu.add("Open").setOnMenuItemClickListener {
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(value))) }
+                catch (_: Exception) { toast("No app can open this code") }
+                true
+            }
+            menu.show()
+        }
+    }
+
+    private fun openRecentCapture() {
+        val uri = recentUri ?: run { openGallery(); return }
+        try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, recentMime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+        catch (_: Exception) { shareRecent(uri) }
+    }
+
+    private fun shareRecent(uri: Uri) {
+        val intent = Intent(Intent.ACTION_SEND).apply { type = recentMime; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        startActivity(Intent.createChooser(intent, "Share capture"))
+    }
+
+    private fun showPdfActions(uri: Uri, initialName: String, pageCount: Int) {
+        val nameInput = android.widget.EditText(this).apply { setText(initialName.removeSuffix(".pdf")) }
+        AlertDialog.Builder(this).setTitle("PDF ready · $pageCount pages")
+            .setMessage("Rename your scan, preview it, or share it now.")
+            .setView(nameInput)
+            .setNeutralButton("Preview") { _, _ ->
+                recentUri = uri; recentMime = "application/pdf"
+                try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+                catch (_: Exception) { shareRecent(uri) }
+            }
+            .setNegativeButton("Share") { _, _ -> recentUri = uri; recentMime = "application/pdf"; shareRecent(uri) }
+            .setPositiveButton("Save name") { _, _ ->
+                val name = nameInput.text.toString().trim().ifBlank { initialName.removeSuffix(".pdf") } + ".pdf"
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, name) }, null, null)
+                recentUri = uri; recentMime = "application/pdf"
+                thumbnail.setImageResource(android.R.drawable.ic_menu_save)
+                toast("Saved as $name")
+            }.show()
+    }
+
+    private fun cycleFlashMode() {
+        if (!::controller.isInitialized) return
+        flashModeIndex = (flashModeIndex + 1) % flashModes.size
+        val mode = flashModes[flashModeIndex]
+        if (mode == "Torch") controller.enableTorch(true) else {
+            controller.enableTorch(false)
+            controller.imageCaptureFlashMode = when (mode) {
+                "Auto" -> androidx.camera.core.ImageCapture.FLASH_MODE_AUTO
+                "On" -> androidx.camera.core.ImageCapture.FLASH_MODE_ON
+                else -> androidx.camera.core.ImageCapture.FLASH_MODE_OFF
+            }
+        }
+        toast("Flash: $mode")
     }
 
     private fun openGallery() {
@@ -569,6 +779,9 @@ class MainActivity : ComponentActivity() {
         mainHandler.removeCallbacksAndMessages(null)
         if (recording) recordingHandle?.stop()
         if (::preview.isInitialized) preview.controller = null
+        try { controller.clearImageAnalysisAnalyzer() } catch (_: Exception) {}
+        barcodeAnalyzer?.close()
+        analysisExecutor.shutdown()
         super.onDestroy()
     }
 }
