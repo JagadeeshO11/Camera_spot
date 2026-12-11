@@ -317,6 +317,9 @@ class MainActivity : ComponentActivity() {
                 (zoomRow.layoutParams as FrameLayout.LayoutParams).apply {
                     bottomMargin = bottomPanel.height + bars.bottom + dp(12)
                 }.also { zoomRow.layoutParams = it }
+                (barcodePill.layoutParams as FrameLayout.LayoutParams).apply {
+                    bottomMargin = bottomPanel.height + bars.bottom + dp(12)
+                }.also { barcodePill.layoutParams = it }
             }
             insets
         }
@@ -484,8 +487,12 @@ class MainActivity : ComponentActivity() {
                 stopRecordingTicker()
                 shutter.text = "●"
                 modeLabel.text = "VIDEO"
-                if (!event.hasError()) toast("Video saved")
-                else toast("Video recording failed")
+                if (!event.hasError()) {
+                    recentUri = event.outputResults.outputUri
+                    recentMime = "video/*"
+                    if (recentUri != null) thumbnail.setImageResource(android.R.drawable.ic_media_play)
+                    toast("Video saved")
+                } else toast("Video recording failed")
             }
         }
         recording = true
