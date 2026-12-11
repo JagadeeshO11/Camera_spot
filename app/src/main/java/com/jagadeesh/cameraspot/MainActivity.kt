@@ -622,6 +622,129 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun focusAt(x: Float, y: Float) {
+        if (!::controller.isInitialized) return
+        val point = preview.meteringPointFactory.createPoint(x, y)
+        val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
+            .setAutoCancelDuration(3, TimeUnit.SECONDS).build()
+        controller.cameraControl?.startFocusAndMetering(action)
+        focusRing.showAt(x, y)
+    }
+
+    private fun setExposureFromSlider(progress: Int) {
+        if (!::controller.isInitialized) return
+        val state = controller.cameraInfo?.exposureState ?: return
+        val range = state.exposureCompensationRange
+        val index = range.lower + ((range.upper - range.lower) * progress / 24)
+        exposureIndex = index
+        controller.cameraControl?.setExposureCompensationIndex(index)
+    }
+
+    private fun cycleAspectRatio() {
+        aspectIndex = (aspectIndex + 1) % aspectModes.size
+        toast("Aspect ratio: ${aspectModes[aspectIndex]} (applies to capture framing where supported)")
+    }
+
+    private fun runCaptureCountdown(seconds: Int) {
+        var remaining = seconds
+        val tick = object : Runnable {
+            override fun run() {
+                if (remaining <= 0) { capturePhotoNow(); return }
+                toast("Photo in $remaining")
+                remaining--
+                mainHandler.postDelayed(this, 1000)
+            }
+        }
+        mainHandler.post(tick)
+    }
+
+    private fun startRecordingTicker() {
+        val tick = object : Runnable {
+            override fun run() {
+                if (!recording) return
+                val seconds = ((System.currentTimeMillis() - recordingStartedAt) / 1000).toInt()
+                recordingPill.text = "● ${String.format(Locale.US, "%02d:%02d", seconds / 60, seconds % 60)}"
+                recordingPill.animate().alpha(if (recordingPill.alpha > 0.7f) 0.55f else 1f).setDuration(550).start()
+                mainHandler.postDelayed(this, 1000)
+            }
+        }
+        recordingTicker = tick
+        mainHandler.post(tick)
+    }
+
+    private fun stopRecordingTicker() {
+        recordingTicker?.let { mainHandler.removeCallbacks(it) }
+        recordingTicker = null
+        if (::recordingPill.isInitialized) recordingPill.visibility = View.GONE
+    }
+
+    private fun showBarcodeResult(value: String) {
+        if (videoMode || recording || !::barcodePill.isInitialized) return
+        barcodePill.text = if (value.length > 34) value.take(31) + "…" else value
+        barcodePill.visibility = View.VISIBLE
+        barcodePill.setOnClickListener {
+            val menu = android.widget.PopupMenu(this, barcodePill)
+            menu.menu.add("Copy").setOnMenuItemClickListener {
+                val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("QR code", value))
+                toast("Copied")
+                true
+            }
+            menu.menu.add("Open").setOnMenuItemClickListener {
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(value))) }
+                catch (_: Exception) { toast("No app can open this code") }
+                true
+            }
+            menu.show()
+        }
+    }
+
+    private fun openRecentCapture() {
+        val uri = recentUri ?: run { openGallery(); return }
+        try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, recentMime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+        catch (_: Exception) { shareRecent(uri) }
+    }
+
+    private fun shareRecent(uri: Uri) {
+        val intent = Intent(Intent.ACTION_SEND).apply { type = recentMime; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        startActivity(Intent.createChooser(intent, "Share capture"))
+    }
+
+    private fun showPdfActions(uri: Uri, initialName: String, pageCount: Int) {
+        val nameInput = android.widget.EditText(this).apply { setText(initialName.removeSuffix(".pdf")) }
+        AlertDialog.Builder(this).setTitle("PDF ready · $pageCount pages")
+            .setMessage("Rename your scan, preview it, or share it now.")
+            .setView(nameInput)
+            .setNeutralButton("Preview") { _, _ ->
+                recentUri = uri; recentMime = "application/pdf"
+                try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+                catch (_: Exception) { shareRecent(uri) }
+            }
+            .setNegativeButton("Share") { _, _ -> recentUri = uri; recentMime = "application/pdf"; shareRecent(uri) }
+            .setPositiveButton("Save name") { _, _ ->
+                val name = nameInput.text.toString().trim().ifBlank { initialName.removeSuffix(".pdf") } + ".pdf"
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, name) }, null, null)
+                recentUri = uri; recentMime = "application/pdf"
+                thumbnail.setImageResource(android.R.drawable.ic_menu_save)
+                toast("Saved as $name")
+            }.show()
+    }
+
+    private fun cycleFlashMode() {
+        if (!::controller.isInitialized) return
+        flashModeIndex = (flashModeIndex + 1) % flashModes.size
+        val mode = flashModes[flashModeIndex]
+        if (mode == "Torch") controller.enableTorch(true) else {
+            controller.enableTorch(false)
+            controller.imageCaptureFlashMode = when (mode) {
+                "Auto" -> androidx.camera.core.ImageCapture.FLASH_MODE_AUTO
+                "On" -> androidx.camera.core.ImageCapture.FLASH_MODE_ON
+                else -> androidx.camera.core.ImageCapture.FLASH_MODE_OFF
+            }
+        }
+        toast("Flash: $mode")
+    }
+
     private fun openGallery() {
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*")
@@ -639,6 +762,9 @@ class MainActivity : ComponentActivity() {
         mainHandler.removeCallbacksAndMessages(null)
         if (recording) recordingHandle?.stop()
         if (::preview.isInitialized) preview.controller = null
+        try { controller.clearImageAnalysisAnalyzer() } catch (_: Exception) {}
+        barcodeAnalyzer?.close()
+        analysisExecutor.shutdown()
         super.onDestroy()
     }
 }
