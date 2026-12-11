@@ -244,6 +244,12 @@ class MainActivity : ComponentActivity() {
                 .also { topBar.layoutParams = it }
             (bottomPanel.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = bars.bottom }
                 .also { bottomPanel.layoutParams = it }
+            // The zoom row floats above the bottom controls, not behind the gesture bar.
+            root.post {
+                (zoomRow.layoutParams as FrameLayout.LayoutParams).apply {
+                    bottomMargin = bottomPanel.height + bars.bottom + dp(12)
+                }.also { zoomRow.layoutParams = it }
+            }
             insets
         }
         ViewCompat.requestApplyInsets(root)
