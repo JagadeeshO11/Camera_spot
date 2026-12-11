@@ -460,8 +460,18 @@ class MainActivity : ComponentActivity() {
 
     private fun switchCamera() {
         if (!::controller.isInitialized) return
-        controller.cameraSelector = if (controller.cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA)
+        if (recording) {
+            toast("Stop recording before switching cameras")
+            return
+        }
+        val nextSelector = if (controller.cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA)
             CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+        try {
+            controller.cameraSelector = nextSelector
+            flashOn = false
+        } catch (error: Exception) {
+            toast("Camera switch unavailable: ${error.localizedMessage ?: "Lens not supported"}")
+        }
     }
 
     private fun setZoomRatio(ratio: Float) {
