@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - main
+      - chore/release-hardening
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -46,6 +50,27 @@ jobs:
 
       - name: Build signed ARM64 release APK
         run: gradle :app:assembleRelease --stacktrace
+
+      - name: Verify APK ZIP alignment (16 KB shared-library alignment)
+        run: |
+          APK=app/build/outputs/apk/release/app-arm64-v8a-release.apk
+          test -f "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$APK"
+
+      - name: Verify ELF LOAD segment alignment (16 KB)
+        run: |
+          APK=app/build/outputs/apk/release/app-arm64-v8a-release.apk
+          mkdir -p "$RUNNER_TEMP/native-libs"
+          unzip -j "$APK" 'lib/arm64-v8a/*.so' -d "$RUNNER_TEMP/native-libs"
+          shopt -s nullglob
+          libs=("$RUNNER_TEMP"/native-libs/*.so)
+          if [ ${#libs[@]} -eq 0 ]; then
+            echo "No ARM64 native libraries found; nothing to verify."
+          fi
+          for lib in "${libs[@]}"; do
+            echo "Checking $lib"
+            readelf -lW "$lib" | awk '/ LOAD / { if ($NF !~ /^0x[0-9a-fA-F]+$/ || strtonum($NF) < 16384) bad=1; seen=1 } END { if (!seen || bad) exit 1 }' || { echo "FAIL: $lib has a LOAD segment below 16 KB alignment"; exit 1; }
+          done
 
       - name: List generated APK
         run: |
