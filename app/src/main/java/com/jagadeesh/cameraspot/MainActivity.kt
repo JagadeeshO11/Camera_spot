@@ -159,6 +159,12 @@ class MainActivity : ComponentActivity() {
             }
         }.apply { isClickable = false }
         cameraLayer.addView(gridOverlay, FrameLayout.LayoutParams(-1, -1))
+        focusRing = FocusRingView(this)
+        cameraLayer.addView(focusRing, FrameLayout.LayoutParams(-1, -1))
+        preview.setOnTouchListener { _, event ->
+            if (event.action == MotionEvent.ACTION_UP) focusAt(event.x, event.y)
+            true
+        }
         root.addView(cameraLayer, FrameLayout.LayoutParams(-1, -1))
 
         val topBar = LinearLayout(this).apply {
@@ -184,9 +190,25 @@ class MainActivity : ComponentActivity() {
             letterSpacing = 0.10f
         })
         topBar.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
-        topBar.addView(glassControl("⚡") { toggleFlash() })
+        topBar.addView(glassControl("⚡ Auto") { cycleFlashMode() })
+        topBar.addView(glassControl("▦") { toggleGrid() })
         topBar.addView(glassControl("↻") { switchCamera() })
         root.addView(topBar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+        val utilityRow = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(dp(10), dp(5), dp(10), dp(5)) }
+        utilityRow.addView(glassControl("Timer Off") { cycleTimer() })
+        utilityRow.addView(glassControl("4:3") { cycleAspectRatio() })
+        val utilityParams = FrameLayout.LayoutParams(-1, -2, Gravity.TOP)
+        utilityParams.topMargin = dp(72)
+        root.addView(utilityRow, utilityParams)
+        recordingPill = TextView(this).apply {
+            text = "● 00:00"; textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = roundedBackground(Color.argb(220, 205, 30, 48), dp(24))
+            visibility = View.GONE
+        }
+        val recordingParams = FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        recordingParams.topMargin = dp(132)
+        root.addView(recordingPill, recordingParams)
 
         val zoomRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER
