@@ -31,6 +31,7 @@ import android.view.MotionEvent
 import android.widget.Toast
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.CameraSelector
 import androidx.camera.camera2.interop.Camera2CameraControl
 import androidx.camera.camera2.interop.Camera2CameraInfo
@@ -54,6 +55,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@ExperimentalGetImage
 class MainActivity : ComponentActivity() {
     private lateinit var controller: LifecycleCameraController
     private lateinit var preview: PreviewView
