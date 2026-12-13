@@ -9,6 +9,7 @@ import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Lightweight ML Kit analyzer. ImageProxy ownership remains with this analyzer. */
+@ExperimentalGetImage
 class BarcodeAnalyzer(
     private val onDetected: (String) -> Unit
 ) : ImageAnalysis.Analyzer {
@@ -16,7 +17,6 @@ class BarcodeAnalyzer(
     private val busy = AtomicBoolean(false)
     @Volatile private var lastValue: String? = null
 
-    @OptIn(ExperimentalGetImage::class)
     override fun analyze(image: ImageProxy) {
         val mediaImage = image.image
         if (mediaImage == null || !busy.compareAndSet(false, true)) {
