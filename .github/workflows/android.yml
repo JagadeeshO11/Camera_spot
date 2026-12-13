@@ -6,6 +6,7 @@ on:
       - main
       - chore/release-hardening
       - feat/camera-ui-v2
+      - feat/pro-camera-v3
   pull_request:
     branches:
       - main
