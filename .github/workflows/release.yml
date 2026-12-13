@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - chore/release-hardening
-      - main
   workflow_dispatch:
 
 permissions:
@@ -12,10 +11,10 @@ permissions:
 
 jobs:
   build-release:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     env:
       CI: "true"
-      RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
 
     steps:
       - name: Enforce release branch
@@ -37,7 +36,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: gradle
 
       - name: Setup Android SDK (API 36)
         uses: android-actions/setup-android@v3
@@ -54,6 +52,7 @@ jobs:
       - name: Decode production keystore
         env:
           KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
         run: |
           set -euo pipefail
           test -n "$KEYSTORE_B64"
@@ -62,6 +61,7 @@ jobs:
 
       - name: Build signed ARM64 Release APK
         env:
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
@@ -280,4 +280,6 @@ jobs:
 
       - name: Clean up keystore
         if: always()
+        env:
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
         run: rm -f "$RELEASE_KEYSTORE_PATH"
