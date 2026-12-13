@@ -57,7 +57,7 @@ import java.util.Date
 import java.util.Locale
 
 @ExperimentalGetImage
-@OptIn(ExperimentalCamera2Interop::class)
+@ExperimentalCamera2Interop
 class MainActivity : ComponentActivity() {
     private lateinit var controller: LifecycleCameraController
     private lateinit var preview: PreviewView
