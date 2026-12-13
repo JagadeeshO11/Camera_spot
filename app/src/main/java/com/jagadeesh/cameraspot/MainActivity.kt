@@ -63,6 +63,9 @@ class MainActivity : ComponentActivity() {
     private var recording = false
     private var flashOn = false
     private var proMode = false
+    private var manualIso = 0
+    private var manualExposureNs = 0L
+    private var manualFocusDistance = 0f
     private var gridEnabled = false
     private var timerSeconds = 0
     private var exposureIndex = 0
