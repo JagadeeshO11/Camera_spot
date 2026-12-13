@@ -514,6 +514,7 @@ class MainActivity : ComponentActivity() {
 
     private fun setMode(video: Boolean) {
         if (recording) return
+        if (proMode) resetManualControls()
         videoMode = video
         proMode = false
         modeLabel.text = if (video) "VIDEO" else "PHOTO"
@@ -588,25 +589,17 @@ class MainActivity : ComponentActivity() {
             1000, if (isoRange != null) ((isoDefault - isoRange.lower) * 1000 /
                 (isoRange.upper - isoRange.lower).coerceAtLeast(1)) else 0,
             isoRange != null
-        ) { progress ->
-            if (isoRange != null) (isoRange.lower +
-                (isoRange.upper - isoRange.lower) * progress / 1000)
-            else isoDefault
-        }
+        )
         val exposureLabel = addProSlider(
             content, "SHUTTER", formatExposure(exposureDefault),
             1000, exposureProgress(exposureDefault, exposureRange),
             exposureRange != null
-        ) { progress ->
-            exposureFromProgress(progress, exposureRange) ?: exposureDefault
-        }
+        )
         val focusLabel = addProSlider(
             content, "MANUAL FOCUS", formatFocus(focusDefault),
             100, if (minimumFocus > 0f) ((focusDefault / minimumFocus) * 100).toInt() else 0,
             minimumFocus > 0f
-        ) { progress ->
-            if (minimumFocus > 0f) minimumFocus * progress / 100f else 0f
-        }
+        )
 
         val isoSeek = content.getChildAt(1) as LinearLayout
         val exposureSeek = content.getChildAt(2) as LinearLayout
@@ -627,7 +620,7 @@ class MainActivity : ComponentActivity() {
         })
         exposureBar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) isoLabel.let { exposureLabel.text = formatExposure(exposureFromProgress(progress, exposureRange) ?: exposureDefault) }
+                if (fromUser) exposureLabel.text = formatExposure(exposureFromProgress(progress, exposureRange) ?: exposureDefault)
             }
             override fun onStartTrackingTouch(bar: android.widget.SeekBar?) {}
             override fun onStopTrackingTouch(bar: android.widget.SeekBar?) {}
@@ -664,8 +657,7 @@ class MainActivity : ComponentActivity() {
         initialValue: String,
         max: Int,
         progress: Int,
-        enabled: Boolean,
-        valueForProgress: (Int) -> Any
+        enabled: Boolean
     ): TextView {
         val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -798,6 +790,8 @@ class MainActivity : ComponentActivity() {
             toast("Stop recording before switching cameras")
             return
         }
+        if (proMode) resetManualControls()
+        proMode = false
         val nextSelector = if (controller.cameraSelector == CameraSelector.DEFAULT_BACK_CAMERA)
             CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
         try {
