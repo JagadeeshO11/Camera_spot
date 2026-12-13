@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build-release:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/chore/release-hardening'
+    if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/chore/release-hardening' }}
     runs-on: ubuntu-latest
     env:
       CI: "true"
@@ -187,6 +187,8 @@ jobs:
                           elif p_type == PT_GNU_RELRO:
                               r_end = checked_add(p_vaddr, p_memsz, f"PT_GNU_RELRO[{index}]")
                               relros.append((p_vaddr, r_end))
+
+                      require(loads, "no PT_LOAD segments found")
 
                       sections = []
                       if has_section_table:
