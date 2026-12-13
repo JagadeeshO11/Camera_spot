@@ -260,6 +260,51 @@ jobs:
           sys.exit(1 if overall_failed else 0)
           PY
 
+      - name: Dump native library ELF program headers
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH=$(find app/build/outputs/apk -name "*.apk" -type f | head -n 1 || true)
+          if [ -z "$APK_PATH" ]; then
+            echo "No APK found under app/build/outputs/apk"
+            exit 0
+          fi
+
+          echo "Inspecting APK: $APK_PATH"
+          TMP_DIR=$(mktemp -d)
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          unzip -q "$APK_PATH" "lib/*" -d "$TMP_DIR" || true
+
+          READELF_BIN=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk" -name "llvm-readelf" -type f 2>/dev/null | head -n 1 || true)
+          if [ -z "$READELF_BIN" ]; then
+            READELF_BIN=$(command -v readelf || true)
+          fi
+          if [ -z "$READELF_BIN" ]; then
+            echo "::warning::Neither llvm-readelf nor readelf is available; skipping ELF header dump."
+            exit 0
+          fi
+
+          FOUND=0
+          while IFS= read -r so_file; do
+            FOUND=1
+            echo "========================================"
+            echo "Library: ${so_file#$TMP_DIR/}"
+            "$READELF_BIN" -lW "$so_file"
+          done < <(find "$TMP_DIR" -type f -name "*.so" | sort)
+          if [ "$FOUND" -eq 0 ]; then
+            echo "No .so files found in APK."
+          fi
+
+      - name: Retain diagnostic APK on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostic-arm64-apk-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: app/build/outputs/apk/**/*.apk
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Verify APK signature
         shell: bash
         run: |
