@@ -1,5 +1,6 @@
 package com.jagadeesh.cameraspot
 
+import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import com.google.mlkit.vision.barcode.BarcodeScanning
@@ -8,6 +9,7 @@ import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Lightweight ML Kit analyzer. ImageProxy ownership remains with this analyzer. */
+@ExperimentalGetImage
 class BarcodeAnalyzer(
     private val onDetected: (String) -> Unit
 ) : ImageAnalysis.Analyzer {
