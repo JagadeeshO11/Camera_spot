@@ -1,6 +1,9 @@
 package com.jagadeesh.cameraspot
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CaptureRequest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ContentValues
@@ -29,6 +32,9 @@ import android.widget.Toast
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
+import androidx.camera.camera2.interop.Camera2CameraControl
+import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.CaptureRequestOptions
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import java.util.concurrent.TimeUnit
@@ -247,6 +253,7 @@ class MainActivity : ComponentActivity() {
         }
         modeRow.addView(glassControl("Photo") { setMode(false) })
         modeRow.addView(glassControl("Video") { setMode(true) })
+        modeRow.addView(glassControl("Pro") { setProMode() })
         modeRow.addView(glassControl("Scan") { startDocumentScanner() })
         bottomPanel.addView(modeRow)
 
@@ -469,8 +476,10 @@ class MainActivity : ComponentActivity() {
         beginVideoRecording(withAudio = true)
     }
 
+    @SuppressLint("MissingPermission")
     private fun beginVideoRecording(withAudio: Boolean) {
         if (!::controller.isInitialized || recording) return
+        val audioAllowed = withAudio && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "CameraSpot_$stamp.mp4")
@@ -480,7 +489,7 @@ class MainActivity : ComponentActivity() {
         val output = androidx.camera.video.MediaStoreOutputOptions.Builder(
             contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         ).setContentValues(values).build()
-        val audio = androidx.camera.view.video.AudioConfig.create(withAudio)
+        val audio = androidx.camera.view.video.AudioConfig.create(audioAllowed)
         recordingHandle = controller.startRecording(output, audio, ContextCompat.getMainExecutor(this)) { event ->
             if (event is androidx.camera.video.VideoRecordEvent.Finalize) {
                 recording = false
@@ -518,9 +527,236 @@ class MainActivity : ComponentActivity() {
         videoMode = false
         proMode = true
         modeLabel.text = "PRO"
+        barcodePill.visibility = View.GONE
         shutter.contentDescription = "Capture photo in Pro mode"
         shutter.text = "●"
-        toast("Pro controls: exposure compensation")
+        showProControls()
+    }
+
+    /**
+     * Opens real Camera2 manual controls. Unsupported capabilities are shown as
+     * unavailable instead of presenting controls that cannot affect the sensor.
+     */
+    private fun showProControls() {
+        if (!::controller.isInitialized) {
+            toast("Camera is starting")
+            return
+        }
+        val cameraInfo = controller.cameraInfo ?: run {
+            toast("Camera information unavailable")
+            return
+        }
+        val camera2Info = Camera2CameraInfo.from(cameraInfo)
+        val capabilities = camera2Info.getCameraCharacteristic(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
+        val manualSensor = capabilities?.contains(
+            CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR
+        ) == true
+        val isoRange = if (manualSensor) camera2Info.getCameraCharacteristic(
+            CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE
+        ) else null
+        val exposureRange = if (manualSensor) camera2Info.getCameraCharacteristic(
+            CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE
+        ) else null
+        val minimumFocus = camera2Info.getCameraCharacteristic(
+            CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE
+        ) ?: 0f
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val summary = TextView(this).apply {
+            text = if (manualSensor && isoRange != null && exposureRange != null) {
+                "MANUAL SENSOR AVAILABLE  •  ISO ${isoRange.lower}–${isoRange.upper}"
+            } else {
+                "MANUAL SENSOR NOT EXPOSED BY THIS CAMERA"
+            }
+            textSize = 12f
+            setTextColor(if (manualSensor) Color.rgb(120, 220, 170) else Color.rgb(255, 190, 110))
+            setPadding(0, 0, 0, dp(12))
+        }
+        content.addView(summary)
+
+        val isoDefault = (if (manualIso > 0) manualIso else 400).let {
+            if (isoRange != null) it.coerceIn(isoRange.lower, isoRange.upper) else it
+        }
+        val exposureDefault = if (manualExposureNs > 0L) manualExposureNs else 10_000_000L
+        val focusDefault = manualFocusDistance.coerceIn(0f, minimumFocus)
+
+        val isoLabel = addProSlider(
+            content, "ISO", if (isoRange != null) "${isoDefault}" else "Unavailable",
+            1000, if (isoRange != null) ((isoDefault - isoRange.lower) * 1000 /
+                (isoRange.upper - isoRange.lower).coerceAtLeast(1)) else 0,
+            isoRange != null
+        ) { progress ->
+            if (isoRange != null) (isoRange.lower +
+                (isoRange.upper - isoRange.lower) * progress / 1000)
+            else isoDefault
+        }
+        val exposureLabel = addProSlider(
+            content, "SHUTTER", formatExposure(exposureDefault),
+            1000, exposureProgress(exposureDefault, exposureRange),
+            exposureRange != null
+        ) { progress ->
+            exposureFromProgress(progress, exposureRange) ?: exposureDefault
+        }
+        val focusLabel = addProSlider(
+            content, "MANUAL FOCUS", formatFocus(focusDefault),
+            100, if (minimumFocus > 0f) ((focusDefault / minimumFocus) * 100).toInt() else 0,
+            minimumFocus > 0f
+        ) { progress ->
+            if (minimumFocus > 0f) minimumFocus * progress / 100f else 0f
+        }
+
+        val isoSeek = content.getChildAt(1) as LinearLayout
+        val exposureSeek = content.getChildAt(2) as LinearLayout
+        val focusSeek = content.getChildAt(3) as LinearLayout
+        val isoBar = isoSeek.getChildAt(1) as android.widget.SeekBar
+        val exposureBar = exposureSeek.getChildAt(1) as android.widget.SeekBar
+        val focusBar = focusSeek.getChildAt(1) as android.widget.SeekBar
+
+        isoBar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser && isoRange != null) {
+                    val value = isoRange.lower + (isoRange.upper - isoRange.lower) * progress / 1000
+                    isoLabel.text = value.toString()
+                }
+            }
+            override fun onStartTrackingTouch(bar: android.widget.SeekBar?) {}
+            override fun onStopTrackingTouch(bar: android.widget.SeekBar?) {}
+        })
+        exposureBar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) isoLabel.let { exposureLabel.text = formatExposure(exposureFromProgress(progress, exposureRange) ?: exposureDefault) }
+            }
+            override fun onStartTrackingTouch(bar: android.widget.SeekBar?) {}
+            override fun onStopTrackingTouch(bar: android.widget.SeekBar?) {}
+        })
+        focusBar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) focusLabel.text = formatFocus(minimumFocus * progress / 100f)
+            }
+            override fun onStartTrackingTouch(bar: android.widget.SeekBar?) {}
+            override fun onStopTrackingTouch(bar: android.widget.SeekBar?) {}
+        })
+
+        AlertDialog.Builder(this)
+            .setTitle("PRO  /  MANUAL")
+            .setView(content)
+            .setNegativeButton("Close", null)
+            .setNeutralButton("AUTO") { _, _ -> resetManualControls() }
+            .setPositiveButton("APPLY") { _, _ ->
+                if (isoRange == null || exposureRange == null) {
+                    toast("Manual ISO and shutter are not supported by this camera")
+                } else {
+                    manualIso = isoRange.lower + (isoRange.upper - isoRange.lower) * isoBar.progress / 1000
+                    manualExposureNs = exposureFromProgress(exposureBar.progress, exposureRange) ?: exposureDefault
+                    manualFocusDistance = if (minimumFocus > 0f) minimumFocus * focusBar.progress / 100f else 0f
+                    applyManualControls(manualIso, manualExposureNs, manualFocusDistance, minimumFocus > 0f)
+                }
+            }
+            .show()
+    }
+
+    private fun addProSlider(
+        parent: LinearLayout,
+        title: String,
+        initialValue: String,
+        max: Int,
+        progress: Int,
+        enabled: Boolean,
+        valueForProgress: (Int) -> Any
+    ): TextView {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        heading.addView(TextView(this).apply {
+            text = title
+            textSize = 11f
+            letterSpacing = 0.12f
+            setTextColor(Color.LTGRAY)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        val value = TextView(this).apply {
+            text = initialValue
+            textSize = 14f
+            setTextColor(Color.WHITE)
+        }
+        heading.addView(value)
+        row.addView(heading)
+        val seek = android.widget.SeekBar(this).apply {
+            this.max = max
+            this.progress = progress.coerceIn(0, max)
+            isEnabled = enabled
+        }
+        row.addView(seek)
+        parent.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(10)
+        })
+        return value
+    }
+
+    private fun exposureProgress(value: Long, range: android.util.Range<Long>?): Int {
+        if (range == null || range.lower <= 0L || range.upper <= range.lower) return 0
+        val fraction = ((kotlin.math.ln(value.coerceIn(range.lower, range.upper).toDouble()) -
+            kotlin.math.ln(range.lower.toDouble())) /
+            (kotlin.math.ln(range.upper.toDouble()) - kotlin.math.ln(range.lower.toDouble())))
+        return (fraction * 1000).toInt().coerceIn(0, 1000)
+    }
+
+    private fun exposureFromProgress(progress: Int, range: android.util.Range<Long>?): Long? {
+        if (range == null || range.lower <= 0L || range.upper <= range.lower) return null
+        val fraction = progress.coerceIn(0, 1000) / 1000.0
+        return kotlin.math.exp(kotlin.math.ln(range.lower.toDouble()) +
+            fraction * (kotlin.math.ln(range.upper.toDouble()) - kotlin.math.ln(range.lower.toDouble()))).toLong()
+    }
+
+    private fun formatExposure(nanos: Long): String {
+        if (nanos <= 0L) return "Auto"
+        val seconds = nanos / 1_000_000_000.0
+        return if (seconds >= 1.0) String.format(Locale.US, "%.1fs", seconds)
+        else "1/" + String.format(Locale.US, "%.0f", 1.0 / seconds)
+    }
+
+    private fun formatFocus(diopters: Float): String =
+        if (diopters <= 0.001f) "∞" else String.format(Locale.US, "%.2f D", diopters)
+
+    private fun applyManualControls(iso: Int, exposureNs: Long, focusDiopters: Float, manualFocus: Boolean) {
+        val cameraControl = controller.cameraControl ?: return
+        val options = CaptureRequestOptions.Builder()
+            .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+            .setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, iso)
+            .setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, exposureNs)
+        if (manualFocus) {
+            options.setCaptureRequestOption(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+                .setCaptureRequestOption(CaptureRequest.LENS_FOCUS_DISTANCE, focusDiopters)
+        }
+        val future = Camera2CameraControl.from(cameraControl).setCaptureRequestOptions(options.build())
+        future.addListener({
+            try {
+                future.get()
+                toast("Manual exposure applied")
+            } catch (error: Exception) {
+                toast("Manual controls rejected: ${error.cause?.localizedMessage ?: error.localizedMessage}")
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun resetManualControls() {
+        val cameraControl = controller.cameraControl ?: return
+        val options = CaptureRequestOptions.Builder()
+            .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+            .build()
+        val future = Camera2CameraControl.from(cameraControl).setCaptureRequestOptions(options)
+        future.addListener({
+            try {
+                future.get()
+                manualIso = 0
+                manualExposureNs = 0L
+                manualFocusDistance = 0f
+                toast("Automatic exposure restored")
+            } catch (error: Exception) {
+                toast("Could not restore auto exposure")
+            }
+        }, ContextCompat.getMainExecutor(this))
     }
 
     private fun cycleTimer() {
