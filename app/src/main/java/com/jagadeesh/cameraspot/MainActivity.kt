@@ -148,8 +148,8 @@ class MainActivity : ComponentActivity() {
 
     private fun buildCameraUi() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = Color.BLACK
-        window.navigationBarColor = Color.BLACK
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isStatusBarContrastEnforced = false
             window.isNavigationBarContrastEnforced = false
@@ -163,146 +163,162 @@ class MainActivity : ComponentActivity() {
         }
         cameraLayer.addView(preview, FrameLayout.LayoutParams(-1, -1))
         gridOverlay = object : View(this) {
-            private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(125, 255, 255, 255); strokeWidth = dp(1).toFloat()
-            }
+            private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(125,255,255,255); strokeWidth = dp(1).toFloat() }
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
                 if (!gridEnabled) return
-                val thirdW = width / 3f; val thirdH = height / 3f
-                for (i in 1..2) {
-                    canvas.drawLine(thirdW * i, 0f, thirdW * i, height.toFloat(), linePaint)
-                    canvas.drawLine(0f, thirdH * i, width.toFloat(), thirdH * i, linePaint)
-                }
+                val x = width / 3f; val y = height / 3f
+                for (i in 1..2) { canvas.drawLine(x*i,0f,x*i,height.toFloat(),linePaint); canvas.drawLine(0f,y*i,width.toFloat(),y*i,linePaint) }
             }
-        }.apply { isClickable = false }
-        cameraLayer.addView(gridOverlay, FrameLayout.LayoutParams(-1, -1))
-        focusRing = FocusRingView(this)
-        cameraLayer.addView(focusRing, FrameLayout.LayoutParams(-1, -1))
-        preview.setOnTouchListener { _, event ->
-            if (event.action == MotionEvent.ACTION_UP) focusAt(event.x, event.y)
-            true
         }
-        root.addView(cameraLayer, FrameLayout.LayoutParams(-1, -1))
+        cameraLayer.addView(gridOverlay, FrameLayout.LayoutParams(-1,-1))
+        focusRing = FocusRingView(this)
+        cameraLayer.addView(focusRing, FrameLayout.LayoutParams(-1,-1))
+        preview.setOnTouchListener { _, event -> if (event.action == MotionEvent.ACTION_UP) focusAt(event.x,event.y); true }
+        root.addView(cameraLayer, FrameLayout.LayoutParams(-1,-1))
 
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), dp(8), dp(18), dp(8))
+            setPadding(dp(14),dp(7),dp(8),dp(7))
+            background = glassSurface(dp(28), 82)
+            elevation = dp(12).toFloat()
         }
         topBar.addView(TextView(this).apply {
-            text = "CAMERA SPOT"; textSize = 11f; letterSpacing = .20f
+            text = "CAMERA SPOT"; textSize = 11f; letterSpacing = .18f
             setTextColor(Color.WHITE); gravity = Gravity.CENTER_VERTICAL
-            setShadowLayer(8f, 0f, 1f, Color.BLACK)
-        }, LinearLayout.LayoutParams(0, dp(46), 1f))
-        topBar.addView(glassControl("⚡") { cycleFlashMode() })
-        topBar.addView(glassControl("▦") { toggleGrid() })
-        topBar.addView(glassControl("↻") { switchCamera() })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+            setShadowLayer(5f,0f,1f,Color.BLACK)
+        }, LinearLayout.LayoutParams(0,dp(44),1f))
+        listOf(
+            glassControl("⚡") { cycleFlashMode() },
+            glassControl("▦") { toggleGrid() },
+            glassControl("↻") { switchCamera() }
+        ).forEachIndexed { index, view ->
+            val lp = LinearLayout.LayoutParams(dp(42),dp(42))
+            if(index>0) lp.marginStart = dp(7)
+            topBar.addView(view,lp)
+        }
+        root.addView(topBar,FrameLayout.LayoutParams(-1,-2,Gravity.TOP).apply {
+            setMargins(dp(14),dp(8),dp(14),0)
+        })
 
         val utilityRow = LinearLayout(this).apply {
-            gravity = Gravity.CENTER; setPadding(dp(10), dp(4), dp(10), dp(4))
+            gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(8),dp(7),dp(8),dp(7))
+            background = glassSurface(dp(25), 70)
+            elevation = dp(10).toFloat()
         }
         hdrButton = glassControl("HDR Auto") { toggleSmartHdr() }
         nightButton = glassControl("Night Off") { toggleNightMode() }
         photoProfileButton = glassControl("Detail") { cyclePhotoProfile() }
-        utilityRow.addView(hdrButton)
-        utilityRow.addView(nightButton)
-        utilityRow.addView(glassControl("Timer") { cycleTimer() })
-        utilityRow.addView(photoProfileButton)
-        root.addView(utilityRow, FrameLayout.LayoutParams(-1, -2, Gravity.TOP).apply { topMargin = dp(66) })
+        listOf(hdrButton,nightButton,glassControl("Timer") { cycleTimer() },photoProfileButton).forEachIndexed { index, view ->
+            val lp=LinearLayout.LayoutParams(0,dp(40),1f)
+            if(index>0) lp.marginStart=dp(6)
+            utilityRow.addView(view,lp)
+        }
+        root.addView(utilityRow,FrameLayout.LayoutParams(-1,-2,Gravity.TOP).apply {
+            setMargins(dp(14),dp(66),dp(14),0)
+        })
 
         recordingPill = TextView(this).apply {
-            text = "● 00:00"; textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            background = roundedBackground(Color.argb(220, 205, 30, 48), dp(24))
-            visibility = View.GONE
+            text="● 00:00";textSize=12f;setTextColor(Color.WHITE);gravity=Gravity.CENTER
+            setPadding(dp(15),dp(9),dp(15),dp(9))
+            background=glassSurface(dp(24),180)
+            visibility=View.GONE
         }
-        root.addView(recordingPill, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(124) })
+        root.addView(recordingPill,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin=dp(124) })
 
-        val zoomRow = LinearLayout(this).apply {
-            gravity = Gravity.CENTER; setPadding(dp(7), dp(4), dp(7), dp(4))
-            background = roundedBackground(Color.argb(145, 10, 10, 12), dp(28), Color.argb(35,255,255,255))
+        val zoomRow=LinearLayout(this).apply {
+            gravity=Gravity.CENTER;setPadding(dp(8),dp(7),dp(8),dp(7))
+            background=glassSurface(dp(30),105);elevation=dp(12).toFloat()
         }
-        listOf(1f, 1.5f, 2f, 3f).forEach { ratio ->
-            zoomRow.addView(glassControl(if (ratio % 1f == 0f) "${ratio.toInt()}×" else "${ratio}×") {
-                setZoomRatio(ratio)
-            }, LinearLayout.LayoutParams(dp(52), dp(38)))
+        listOf(1f,1.5f,2f,3f).forEachIndexed { index,ratio ->
+            val chip=glassControl(if(ratio%1f==0f) "${ratio.toInt()}×" else "${ratio}×") { setZoomRatio(ratio) }
+            val lp=LinearLayout.LayoutParams(dp(48),dp(40))
+            if(index>0)lp.marginStart=dp(5)
+            zoomRow.addView(chip,lp)
         }
-        root.addView(zoomRow, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(238) })
+        root.addView(zoomRow,FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin=dp(280) })
 
-        val bottomPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            setPadding(dp(14), dp(13), dp(14), dp(22))
-            background = roundedBackground(Color.argb(224, 8, 9, 12), dp(30), Color.argb(35,255,255,255))
-            elevation = dp(12).toFloat()
+        val bottomPanel=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
+            setPadding(dp(16),dp(15),dp(16),dp(17))
+            background=glassSurface(dp(34),155)
+            elevation=dp(20).toFloat()
         }
-        val modeRow = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(13)) }
-        photoModeButton = modeControl("PHOTO", true) { setMode(false) }
-        videoModeButton = modeControl("VIDEO", false) { setMode(true) }
-        proModeButton = modeControl("PRO", false) { setProMode() }
-        modeRow.addView(photoModeButton); modeRow.addView(videoModeButton)
-        modeRow.addView(proModeButton)
-        modeRow.addView(modeControl("SCAN", false) { startDocumentScanner() })
+        val modeRow=LinearLayout(this).apply { gravity=Gravity.CENTER;setPadding(0,0,0,dp(14)) }
+        photoModeButton=modeControl("PHOTO",true) { setMode(false) }
+        videoModeButton=modeControl("VIDEO",false) { setMode(true) }
+        proModeButton=modeControl("PRO",false) { setProMode() }
+        val modes=listOf(photoModeButton,videoModeButton,proModeButton,modeControl("SCAN",false) { startDocumentScanner() })
+        modes.forEachIndexed { index,view ->
+            val lp=LinearLayout.LayoutParams(0,dp(42),1f)
+            if(index>0)lp.marginStart=dp(5)
+            modeRow.addView(view,lp)
+        }
         bottomPanel.addView(modeRow)
 
-        val exposureRow = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(dp(8), 0, dp(8), dp(12)) }
+        val exposureRow=LinearLayout(this).apply { gravity=Gravity.CENTER;setPadding(dp(4),0,dp(4),dp(13)) }
         exposureRow.addView(TextView(this).apply {
-            text = "−"; textSize = 18f; setTextColor(Color.LTGRAY); gravity = Gravity.CENTER
+            text="−";textSize=19f;setTextColor(Color.WHITE);gravity=Gravity.CENTER
             setOnClickListener { adjustExposure(-1) }
-        }, LinearLayout.LayoutParams(dp(30), dp(34)))
-        val exposure = SeekBar(this).apply {
-            max = 24; progress = 12; contentDescription = "Exposure compensation"
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { if (fromUser) setExposureFromSlider(progress) }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        },LinearLayout.LayoutParams(dp(32),dp(34)))
+        val exposure=SeekBar(this).apply {
+            max=24;progress=12;contentDescription="Exposure compensation"
+            setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean){if(fromUser)setExposureFromSlider(progress)}
+                override fun onStartTrackingTouch(seekBar:SeekBar?){}
+                override fun onStopTrackingTouch(seekBar:SeekBar?){}
             })
         }
-        exposureRow.addView(exposure, LinearLayout.LayoutParams(dp(190), dp(34)))
+        exposureRow.addView(exposure,LinearLayout.LayoutParams(0,dp(34),1f))
         exposureRow.addView(TextView(this).apply {
-            text = "+"; textSize = 18f; setTextColor(Color.LTGRAY); gravity = Gravity.CENTER
+            text="+";textSize=19f;setTextColor(Color.WHITE);gravity=Gravity.CENTER
             setOnClickListener { adjustExposure(1) }
-        }, LinearLayout.LayoutParams(dp(30), dp(34)))
+        },LinearLayout.LayoutParams(dp(32),dp(34)))
         bottomPanel.addView(exposureRow)
 
-        val captureRow = LinearLayout(this).apply { gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL }
-        thumbnail = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            setBackground(roundedBackground(Color.rgb(35,35,38), dp(12), Color.argb(80,255,255,255)))
-            contentDescription = "Recent capture"; setOnClickListener { openRecentCapture() }
+        val captureRow=LinearLayout(this).apply { gravity=Gravity.CENTER;orientation=LinearLayout.HORIZONTAL }
+        thumbnail=ImageView(this).apply {
+            scaleType=ImageView.ScaleType.CENTER_CROP
+            setBackground(glassSurface(dp(15),115));contentDescription="Recent capture"
+            setOnClickListener { openRecentCapture() }
         }
-        captureRow.addView(thumbnail, LinearLayout.LayoutParams(dp(52), dp(52)))
-        shutter = Button(this).apply {
-            text = ""; textSize = 24f; isAllCaps = false; stateListAnimator = null
-            setTextColor(Color.BLACK)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(Color.WHITE); setStroke(dp(5), Color.argb(90,255,255,255))
+        captureRow.addView(thumbnail,LinearLayout.LayoutParams(dp(52),dp(52)))
+        shutter=Button(this).apply {
+            text="";textSize=24f;isAllCaps=false;stateListAnimator=null;setTextColor(Color.BLACK)
+            background=android.graphics.drawable.GradientDrawable().apply {
+                shape=android.graphics.drawable.GradientDrawable.OVAL;setColor(Color.WHITE)
+                setStroke(dp(5),Color.argb(95,255,255,255))
             }
-            elevation = dp(6).toFloat(); contentDescription = "Capture photo"
+            elevation=dp(8).toFloat();contentDescription="Capture photo"
             setOnClickListener {
                 shutter.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                if (videoMode) toggleRecording() else capturePhoto()
+                if(videoMode)toggleRecording() else capturePhoto()
             }
         }
-        captureRow.addView(shutter, LinearLayout.LayoutParams(dp(76), dp(76)).apply { setMargins(dp(30), 0, dp(30), 0) })
-        captureRow.addView(glassControl("▣") { openGallery() }, LinearLayout.LayoutParams(dp(52), dp(52)))
+        captureRow.addView(shutter,LinearLayout.LayoutParams(dp(76),dp(76)).apply { setMargins(dp(34),0,dp(34),0) })
+        captureRow.addView(glassControl("▣") { openGallery() },LinearLayout.LayoutParams(dp(52),dp(52)))
         bottomPanel.addView(captureRow)
-        root.addView(bottomPanel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        root.addView(bottomPanel,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM).apply {
+            setMargins(dp(14),0,dp(14),dp(10))
+        })
 
-        barcodePill = glassControl("QR detected") {}
-        barcodePill.visibility = View.GONE
-        root.addView(barcodePill, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { bottomMargin = dp(250) })
+        barcodePill=glassControl("QR detected") {}
+        barcodePill.visibility=View.GONE
+        root.addView(barcodePill,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM).apply {
+            setMargins(dp(14),0,dp(14),dp(250))
+        })
 
         setContentView(root)
-        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            (topBar.layoutParams as FrameLayout.LayoutParams).apply { topMargin = bars.top }.also { topBar.layoutParams = it }
-            (utilityRow.layoutParams as FrameLayout.LayoutParams).apply { topMargin = bars.top + dp(66) }.also { utilityRow.layoutParams = it }
-            (bottomPanel.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = bars.bottom }.also { bottomPanel.layoutParams = it }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _,insets ->
+            val bars=insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            (topBar.layoutParams as FrameLayout.LayoutParams).apply { topMargin=bars.top+dp(8) }.also { topBar.layoutParams=it }
+            (utilityRow.layoutParams as FrameLayout.LayoutParams).apply { topMargin=bars.top+dp(66) }.also { utilityRow.layoutParams=it }
+            (bottomPanel.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin=bars.bottom+dp(10) }.also { bottomPanel.layoutParams=it }
             root.post {
-                (zoomRow.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = bottomPanel.height + bars.bottom + dp(12) }.also { zoomRow.layoutParams = it }
-                (barcodePill.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = bottomPanel.height + bars.bottom + dp(12) }.also { barcodePill.layoutParams = it }
+                val floatMargin=bottomPanel.height+bars.bottom+dp(26)
+                (zoomRow.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin=floatMargin }.also { zoomRow.layoutParams=it }
+                (barcodePill.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin=floatMargin }.also { barcodePill.layoutParams=it }
             }
             insets
         }
@@ -312,43 +328,52 @@ class MainActivity : ComponentActivity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun roundedBackground(
-        color: Int,
-        radius: Int,
-        strokeColor: Int? = null,
-        strokeWidth: Int = 1
+        color: Int, radius: Int, strokeColor: Int? = null, strokeWidth: Int = 1
     ): android.graphics.drawable.GradientDrawable =
         android.graphics.drawable.GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = radius.toFloat()
-            if (strokeColor != null) setStroke(dp(strokeWidth), strokeColor)
+            setColor(color); cornerRadius=radius.toFloat()
+            if(strokeColor!=null)setStroke(dp(strokeWidth),strokeColor)
         }
 
-    private fun glassControl(label: String, action: () -> Unit): TextView =
+    private fun glassSurface(radius:Int, opacity:Int=92): android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
+                Color.argb((opacity+28).coerceAtMost(210),255,255,255),
+                Color.argb(opacity.coerceAtMost(190),75,82,94),
+                Color.argb((opacity+12).coerceAtMost(205),18,21,28)
+            )
+        ).apply {
+            cornerRadius=dp(radius).toFloat()
+            setStroke(dp(1),Color.argb(105,255,255,255))
+        }
+
+    private fun glassControl(label:String,action:()->Unit):TextView =
         TextView(this).apply {
-            text = label; textSize = 12f; gravity = Gravity.CENTER
-            setTextColor(Color.WHITE); isClickable = true; isFocusable = true
-            minWidth = dp(42); minHeight = dp(40); setPadding(dp(9), dp(7), dp(9), dp(7))
-            background = roundedBackground(Color.argb(135, 22, 24, 29), dp(22), Color.argb(45,255,255,255))
+            text=label;textSize=12f;gravity=Gravity.CENTER
+            setTextColor(Color.WHITE);isClickable=true;isFocusable=true
+            minWidth=dp(42);minHeight=dp(40);setPadding(dp(8),dp(7),dp(8),dp(7))
+            background=glassSurface(dp(20),105)
+            elevation=dp(4).toFloat()
             setOnClickListener { action() }
         }
 
-    private fun modeControl(label: String, selected: Boolean, action: () -> Unit): TextView =
+    private fun modeControl(label:String,selected:Boolean,action:()->Unit):TextView =
         TextView(this).apply {
-            text = label; textSize = 10f; letterSpacing = .12f; gravity = Gravity.CENTER
-            setTextColor(if (selected) Color.WHITE else Color.LTGRAY)
-            isClickable = true; isFocusable = true
-            setPadding(dp(15), dp(10), dp(15), dp(10))
-            background = roundedBackground(if (selected) Color.argb(65,255,255,255) else Color.TRANSPARENT, dp(22))
+            text=label;textSize=10f;letterSpacing=.12f;gravity=Gravity.CENTER
+            setTextColor(if(selected)Color.WHITE else Color.argb(190,235,238,242))
+            isClickable=true;isFocusable=true;setPadding(dp(9),dp(10),dp(9),dp(10))
+            background=if(selected)glassSurface(dp(19),125) else roundedBackground(Color.argb(24,255,255,255),dp(19),Color.argb(35,255,255,255))
             setOnClickListener { action() }
         }
 
     private fun updateModeSelection() {
-        if (!::photoModeButton.isInitialized) return
-        val active = when { proMode -> proModeButton; videoMode -> videoModeButton; else -> photoModeButton }
-        listOf(photoModeButton, videoModeButton, proModeButton).forEach { button ->
-            val selected = button === active
-            button.setTextColor(if (selected) Color.WHITE else Color.LTGRAY)
-            button.background = roundedBackground(if (selected) Color.argb(75,255,255,255) else Color.TRANSPARENT, dp(22))
+        if(!::photoModeButton.isInitialized)return
+        val active=when { proMode->proModeButton;videoMode->videoModeButton;else->photoModeButton }
+        listOf(photoModeButton,videoModeButton,proModeButton).forEach { button ->
+            val selected=button===active
+            button.setTextColor(if(selected)Color.WHITE else Color.argb(190,235,238,242))
+            button.background=if(selected)glassSurface(dp(19),125) else roundedBackground(Color.argb(24,255,255,255),dp(19),Color.argb(35,255,255,255))
         }
     }
 
