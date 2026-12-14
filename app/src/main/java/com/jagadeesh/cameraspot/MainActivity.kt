@@ -63,6 +63,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var preview: PreviewView
     private lateinit var shutter: Button
     private lateinit var modeLabel: TextView
+    private lateinit var photoModeButton: TextView
+    private lateinit var videoModeButton: TextView
+    private lateinit var proModeButton: TextView
     private var videoMode = false
     private var recording = false
     private var flashOn = false
@@ -185,25 +188,15 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(18), dp(12), dp(18), dp(8))
         }
-        val brand = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        brand.addView(TextView(this).apply {
+        topBar.addView(TextView(this).apply {
             text = "CAMERA SPOT"
-            textSize = 17f
+            textSize = 11f
+            letterSpacing = 0.16f
             setTextColor(Color.WHITE)
-            letterSpacing = 0.12f
+            gravity = Gravity.CENTER_VERTICAL
             setShadowLayer(5f, 0f, 1f, Color.BLACK)
-        })
-        brand.addView(TextView(this).apply {
-            text = "NXT  •  jaggu_11"
-            textSize = 10f
-            setTextColor(Color.LTGRAY)
-            letterSpacing = 0.10f
-        })
-        topBar.addView(brand, LinearLayout.LayoutParams(0, dp(48), 1f))
-        topBar.addView(glassControl("⚡ Auto") { cycleFlashMode() })
+        }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        topBar.addView(glassControl("⚡") { cycleFlashMode() })
         topBar.addView(glassControl("▦") { toggleGrid() })
         topBar.addView(glassControl("↻") { switchCamera() })
         root.addView(topBar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
@@ -242,8 +235,9 @@ class MainActivity : ComponentActivity() {
         val bottomPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(16), dp(15), dp(16), dp(24))
-            background = roundedBackground(Color.argb(218, 12, 13, 17), dp(28))
+            setPadding(dp(16), dp(12), dp(16), dp(22))
+            background = roundedBackground(Color.argb(205, 8, 9, 12), dp(30), Color.argb(42, 255, 255, 255))
+            elevation = dp(10).toFloat()
         }
         val modeRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER
@@ -258,10 +252,13 @@ class MainActivity : ComponentActivity() {
             setPadding(dp(18), dp(8), dp(18), dp(8))
             background = roundedBackground(Color.argb(65, 255, 255, 255), dp(24))
         }
-        modeRow.addView(glassControl("Photo") { setMode(false) })
-        modeRow.addView(glassControl("Video") { setMode(true) })
-        modeRow.addView(glassControl("Pro") { setProMode() })
-        modeRow.addView(glassControl("Scan") { startDocumentScanner() })
+        photoModeButton = modeControl("PHOTO", true) { setMode(false) }
+        videoModeButton = modeControl("VIDEO", false) { setMode(true) }
+        proModeButton = modeControl("PRO", false) { setProMode() }
+        modeRow.addView(photoModeButton)
+        modeRow.addView(videoModeButton)
+        modeRow.addView(proModeButton)
+        modeRow.addView(modeControl("SCAN", false) { startDocumentScanner() })
         bottomPanel.addView(modeRow)
 
         val toolsRow = LinearLayout(this).apply {
@@ -293,11 +290,12 @@ class MainActivity : ComponentActivity() {
         captureRow.addView(thumbnail, LinearLayout.LayoutParams(dp(54), dp(54)))
         shutter = Button(this).apply {
             text = "●"
-            textSize = 29f
-            setTextColor(Color.WHITE)
+            textSize = 30f
+            setTextColor(Color.rgb(28, 29, 32))
             isAllCaps = false
             stateListAnimator = null
-            background = roundedBackground(Color.rgb(238, 54, 77), dp(50), Color.WHITE, dp(3))
+            background = roundedBackground(Color.WHITE, dp(50), Color.argb(220, 25, 25, 28), dp(4))
+            elevation = dp(5).toFloat()
             contentDescription = "Capture photo"
             setOnClickListener { if (videoMode) toggleRecording() else capturePhoto() }
         }
@@ -362,10 +360,46 @@ class MainActivity : ComponentActivity() {
             setTextColor(Color.WHITE)
             isClickable = true
             isFocusable = true
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            background = roundedBackground(Color.argb(155, 32, 34, 40), dp(24), Color.argb(75, 255, 255, 255))
+            minWidth = dp(42)
+            minHeight = dp(42)
+            setPadding(dp(11), dp(8), dp(11), dp(8))
+            background = roundedBackground(Color.argb(125, 25, 27, 32), dp(24), Color.argb(55, 255, 255, 255))
             setOnClickListener { action() }
         }
+
+    private fun modeControl(label: String, selected: Boolean, action: () -> Unit): TextView =
+        TextView(this).apply {
+            text = label
+            textSize = 10f
+            letterSpacing = 0.10f
+            gravity = Gravity.CENTER
+            setTextColor(if (selected) Color.BLACK else Color.WHITE)
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(13), dp(10), dp(13), dp(10))
+            background = roundedBackground(
+                if (selected) Color.rgb(255, 214, 10) else Color.TRANSPARENT,
+                dp(22)
+            )
+            setOnClickListener { action() }
+        }
+
+    private fun updateModeSelection() {
+        if (!::photoModeButton.isInitialized) return
+        val active = when {
+            proMode -> proModeButton
+            videoMode -> videoModeButton
+            else -> photoModeButton
+        }
+        listOf(photoModeButton, videoModeButton, proModeButton).forEach { button ->
+            val selected = button === active
+            button.setTextColor(if (selected) Color.BLACK else Color.WHITE)
+            button.background = roundedBackground(
+                if (selected) Color.rgb(255, 214, 10) else Color.TRANSPARENT,
+                dp(22)
+            )
+        }
+    }
 
     private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
         text = label
@@ -525,6 +559,7 @@ class MainActivity : ComponentActivity() {
         videoMode = video
         proMode = false
         modeLabel.text = if (video) "VIDEO" else "PHOTO"
+        updateModeSelection()
         barcodePill.visibility = View.GONE
         shutter.contentDescription = if (video) "Start video recording" else "Capture photo"
         shutter.text = "●"
@@ -535,6 +570,7 @@ class MainActivity : ComponentActivity() {
         videoMode = false
         proMode = true
         modeLabel.text = "PRO"
+        updateModeSelection()
         barcodePill.visibility = View.GONE
         shutter.contentDescription = "Capture photo in Pro mode"
         shutter.text = "●"
