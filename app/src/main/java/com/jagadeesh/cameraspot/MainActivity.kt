@@ -66,6 +66,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var photoModeButton: TextView
     private lateinit var videoModeButton: TextView
     private lateinit var proModeButton: TextView
+    private lateinit var photoProfileButton: TextView
+    private var detailPhotoProfile = true
     private var videoMode = false
     private var recording = false
     private var flashOn = false
@@ -203,6 +205,8 @@ class MainActivity : ComponentActivity() {
         val utilityRow = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(dp(10), dp(5), dp(10), dp(5)) }
         utilityRow.addView(glassControl("Timer Off") { cycleTimer() })
         utilityRow.addView(glassControl("4:3") { cycleAspectRatio() })
+        photoProfileButton = glassControl("Detail") { cyclePhotoProfile() }
+        utilityRow.addView(photoProfileButton)
         val utilityParams = FrameLayout.LayoutParams(-1, -2, Gravity.TOP)
         utilityParams.topMargin = dp(72)
         root.addView(utilityRow, utilityParams)
@@ -443,6 +447,7 @@ class MainActivity : ComponentActivity() {
             controller.imageCaptureMode = androidx.camera.core.ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
             preview.controller = controller
             controller.bindToLifecycle(this)
+            applyPhotoQualityProfile()
             barcodeAnalyzer = BarcodeAnalyzer { value -> runOnUiThread { showBarcodeResult(value) } }
             controller.setImageAnalysisAnalyzer(analysisExecutor, barcodeAnalyzer!!)
             if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
@@ -928,6 +933,85 @@ class MainActivity : ComponentActivity() {
         val index = range.lower + ((range.upper - range.lower) * progress / 24)
         exposureIndex = index
         controller.cameraControl?.setExposureCompensationIndex(index)
+    }
+
+    /**
+     * Requests the camera HAL's own still-image processing modes.
+     * Only keys advertised by this camera are sent, so unsupported Boltt Ace
+     * camera features are never faked or forced.
+     */
+    private fun cyclePhotoProfile() {
+        detailPhotoProfile = !detailPhotoProfile
+        if (::photoProfileButton.isInitialized) {
+            photoProfileButton.text = if (detailPhotoProfile) "Detail" else "Balanced"
+        }
+        applyPhotoQualityProfile()
+    }
+
+    private fun applyPhotoQualityProfile() {
+        if (!::controller.isInitialized) return
+        val cameraInfo = controller.cameraInfo ?: return
+        try {
+            val cameraId = Camera2CameraInfo.from(cameraInfo).cameraId
+            val manager = getSystemService(android.hardware.camera2.CameraManager::class.java)
+            val characteristics = manager.getCameraCharacteristics(cameraId)
+            val supportedNames = characteristics.availableCaptureRequestKeys
+                ?.map { it.name }
+                ?.toSet()
+                ?: emptySet()
+            val options = CaptureRequestOptions.Builder()
+            var applied = 0
+
+            fun <T> setIfSupported(key: CaptureRequest.Key<T>, value: T) {
+                if (key.name in supportedNames) {
+                    options.setCaptureRequestOption(key, value)
+                    applied++
+                }
+            }
+
+            val qualityMode = if (detailPhotoProfile) {
+                CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY
+            } else {
+                CaptureRequest.NOISE_REDUCTION_MODE_FAST
+            }
+            val edgeMode = if (detailPhotoProfile) {
+                CaptureRequest.EDGE_MODE_HIGH_QUALITY
+            } else {
+                CaptureRequest.EDGE_MODE_FAST
+            }
+            val hotPixelMode = if (detailPhotoProfile) {
+                CaptureRequest.HOT_PIXEL_MODE_HIGH_QUALITY
+            } else {
+                CaptureRequest.HOT_PIXEL_MODE_FAST
+            }
+            val aberrationMode = if (detailPhotoProfile) {
+                CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE_HIGH_QUALITY
+            } else {
+                CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE_FAST
+            }
+
+            setIfSupported(CaptureRequest.NOISE_REDUCTION_MODE, qualityMode)
+            setIfSupported(CaptureRequest.EDGE_MODE, edgeMode)
+            setIfSupported(CaptureRequest.HOT_PIXEL_MODE, hotPixelMode)
+            setIfSupported(CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE, aberrationMode)
+
+            if (applied == 0) {
+                toast("This camera does not expose extra photo-processing controls")
+                return
+            }
+            val future = Camera2CameraControl.from(controller.cameraControl ?: return)
+                .setCaptureRequestOptions(options.build())
+            future.addListener({
+                try {
+                    future.get()
+                    toast(if (detailPhotoProfile) "Detail photo profile applied" else "Balanced photo profile applied")
+                } catch (_: Exception) {
+                    toast("Camera rejected the photo profile; automatic processing remains active")
+                }
+            }, ContextCompat.getMainExecutor(this))
+        } catch (_: Exception) {
+            toast("Photo profile unavailable on this camera")
+        }
     }
 
     private fun cycleAspectRatio() {
