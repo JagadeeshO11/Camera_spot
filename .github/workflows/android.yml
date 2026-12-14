@@ -8,12 +8,14 @@ on:
       - feat/camera-ui-v2
       - feat/pro-camera-v3
       - feat/apple-camera-v4
+      - feat/cameraspot-iphone-class
   pull_request:
     branches:
       - main
       - chore/release-hardening
       - feat/camera-ui-v2
       - feat/pro-camera-v3
+      - feat/apple-camera-v4
   workflow_dispatch:
 
 permissions:
