@@ -281,7 +281,7 @@ class MainActivity : ComponentActivity() {
             }
             elevation = dp(6).toFloat(); contentDescription = "Capture photo"
             setOnClickListener {
-                performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                shutter.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                 if (videoMode) toggleRecording() else capturePhoto()
             }
         }
@@ -910,18 +910,18 @@ private fun toggleSmartHdr() {
             val info = Camera2CameraInfo.from(controller.cameraInfo ?: return)
             val modes = info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)?.toSet() ?: emptySet()
             val requested = when {
-                smartHdrEnabled -> CameraCharacteristics.CONTROL_SCENE_MODE_HDR
-                nightModeEnabled -> CameraCharacteristics.CONTROL_SCENE_MODE_NIGHT
-                else -> CameraCharacteristics.CONTROL_SCENE_MODE_DISABLED
+                smartHdrEnabled -> CaptureRequest.CONTROL_SCENE_MODE_HDR
+                nightModeEnabled -> CaptureRequest.CONTROL_SCENE_MODE_NIGHT
+                else -> CaptureRequest.CONTROL_SCENE_MODE_DISABLED
             }
-            if (requested != CameraCharacteristics.CONTROL_SCENE_MODE_DISABLED && requested !in modes) {
+            if (requested != CaptureRequest.CONTROL_SCENE_MODE_DISABLED && requested !in modes) {
                 smartHdrEnabled = false; nightModeEnabled = false
                 hdrButton.text = "HDR Auto"; nightButton.text = "Night Off"
                 toast("This lens does not expose that hardware scene mode")
                 return
             }
             val options = CaptureRequestOptions.Builder()
-            if (requested == CameraCharacteristics.CONTROL_SCENE_MODE_DISABLED) {
+            if (requested == CaptureRequest.CONTROL_SCENE_MODE_DISABLED) {
                 options.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
                 options.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_DISABLED)
             } else {
