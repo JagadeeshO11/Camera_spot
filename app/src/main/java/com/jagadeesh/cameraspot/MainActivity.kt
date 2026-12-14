@@ -963,7 +963,7 @@ class MainActivity : ComponentActivity() {
             val options = CaptureRequestOptions.Builder()
             var applied = 0
 
-            fun <T> setIfSupported(key: CaptureRequest.Key<T>, value: T) {
+            fun <T : Any> setIfSupported(key: CaptureRequest.Key<T>, value: T) {
                 if (key.name in supportedNames) {
                     options.setCaptureRequestOption(key, value)
                     applied++
