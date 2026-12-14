@@ -792,6 +792,7 @@ class MainActivity : ComponentActivity() {
                 manualIso = 0
                 manualExposureNs = 0L
                 manualFocusDistance = 0f
+                applyPhotoQualityProfile()
                 toast("Automatic exposure restored")
             } catch (error: Exception) {
                 toast("Could not restore auto exposure")
