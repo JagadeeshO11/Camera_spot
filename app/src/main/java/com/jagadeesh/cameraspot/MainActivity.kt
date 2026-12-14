@@ -68,6 +68,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var proModeButton: TextView
     private lateinit var photoProfileButton: TextView
     private var detailPhotoProfile = true
+    private var smartHdrEnabled = false
+    private var nightModeEnabled = false
+    private lateinit var hdrButton: TextView
+    private lateinit var nightButton: TextView
     private var videoMode = false
     private var recording = false
     private var flashOn = false
@@ -143,11 +147,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun buildCameraUi() {
-        // Keep Android's status and navigation bars owned by the system.
-        // App content is laid out in the safe area instead of drawing under them.
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = Color.BLACK
-        window.navigationBarColor = Color.BLACK
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isStatusBarContrastEnforced = false
             window.isNavigationBarContrastEnforced = false
@@ -157,185 +159,166 @@ class MainActivity : ComponentActivity() {
         val cameraLayer = FrameLayout(this)
         preview = PreviewView(this).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
-            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            implementationMode = PreviewView.ImplementationMode.PERFORMANCE
         }
         cameraLayer.addView(preview, FrameLayout.LayoutParams(-1, -1))
         gridOverlay = object : View(this) {
-            private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(145, 255, 255, 255)
-                strokeWidth = dp(1).toFloat()
-            }
+            private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(125,255,255,255); strokeWidth = dp(1).toFloat() }
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
                 if (!gridEnabled) return
-                val thirdW = width / 3f
-                val thirdH = height / 3f
-                for (i in 1..2) {
-                    canvas.drawLine(thirdW * i, 0f, thirdW * i, height.toFloat(), linePaint)
-                    canvas.drawLine(0f, thirdH * i, width.toFloat(), thirdH * i, linePaint)
-                }
+                val x = width / 3f; val y = height / 3f
+                for (i in 1..2) { canvas.drawLine(x*i,0f,x*i,height.toFloat(),linePaint); canvas.drawLine(0f,y*i,width.toFloat(),y*i,linePaint) }
             }
-        }.apply { isClickable = false }
-        cameraLayer.addView(gridOverlay, FrameLayout.LayoutParams(-1, -1))
-        focusRing = FocusRingView(this)
-        cameraLayer.addView(focusRing, FrameLayout.LayoutParams(-1, -1))
-        preview.setOnTouchListener { _, event ->
-            if (event.action == MotionEvent.ACTION_UP) focusAt(event.x, event.y)
-            true
         }
-        root.addView(cameraLayer, FrameLayout.LayoutParams(-1, -1))
+        cameraLayer.addView(gridOverlay, FrameLayout.LayoutParams(-1,-1))
+        focusRing = FocusRingView(this)
+        cameraLayer.addView(focusRing, FrameLayout.LayoutParams(-1,-1))
+        preview.setOnTouchListener { _, event -> if (event.action == MotionEvent.ACTION_UP) focusAt(event.x,event.y); true }
+        root.addView(cameraLayer, FrameLayout.LayoutParams(-1,-1))
 
         val topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), dp(12), dp(18), dp(8))
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14),dp(7),dp(8),dp(7))
+            background = glassSurface(dp(28), 82)
+            elevation = dp(12).toFloat()
         }
         topBar.addView(TextView(this).apply {
-            text = "CAMERA SPOT"
-            textSize = 11f
-            letterSpacing = 0.16f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER_VERTICAL
-            setShadowLayer(5f, 0f, 1f, Color.BLACK)
-        }, LinearLayout.LayoutParams(0, dp(46), 1f))
-        topBar.addView(glassControl("⚡") { cycleFlashMode() })
-        topBar.addView(glassControl("▦") { toggleGrid() })
-        topBar.addView(glassControl("↻") { switchCamera() })
-        root.addView(topBar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
-        val utilityRow = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(dp(10), dp(5), dp(10), dp(5)) }
-        utilityRow.addView(glassControl("Timer Off") { cycleTimer() })
-        utilityRow.addView(glassControl("4:3") { cycleAspectRatio() })
-        photoProfileButton = glassControl("Detail") { cyclePhotoProfile() }
-        utilityRow.addView(photoProfileButton)
-        val utilityParams = FrameLayout.LayoutParams(-1, -2, Gravity.TOP)
-        utilityParams.topMargin = dp(72)
-        root.addView(utilityRow, utilityParams)
-        recordingPill = TextView(this).apply {
-            text = "● 00:00"; textSize = 12f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            background = roundedBackground(Color.argb(220, 205, 30, 48), dp(24))
-            visibility = View.GONE
+            text = "CAMERA SPOT"; textSize = 11f; letterSpacing = .18f
+            setTextColor(Color.WHITE); gravity = Gravity.CENTER_VERTICAL
+            setShadowLayer(5f,0f,1f,Color.BLACK)
+        }, LinearLayout.LayoutParams(0,dp(44),1f))
+        listOf(
+            glassControl("⚡") { cycleFlashMode() },
+            glassControl("▦") { toggleGrid() },
+            glassControl("↻") { switchCamera() }
+        ).forEachIndexed { index, view ->
+            val lp = LinearLayout.LayoutParams(dp(42),dp(42))
+            if(index>0) lp.marginStart = dp(7)
+            topBar.addView(view,lp)
         }
-        val recordingParams = FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
-        recordingParams.topMargin = dp(132)
-        root.addView(recordingPill, recordingParams)
+        root.addView(topBar,FrameLayout.LayoutParams(-1,-2,Gravity.TOP).apply {
+            setMargins(dp(14),dp(8),dp(14),0)
+        })
 
-        val zoomRow = LinearLayout(this).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(8), dp(5), dp(8), dp(5))
-            background = roundedBackground(Color.argb(150, 15, 15, 18), dp(28))
-        }
-        val maxZoom = if (::controller.isInitialized)
-            (controller.cameraInfo?.zoomState?.value?.maxZoomRatio ?: 1f) else 4f
-        listOf(1f, 2f, 4f).filter { it <= maxZoom + 0.01f }.forEach { ratio ->
-            zoomRow.addView(glassControl(if (ratio == 1f) "1×" else ratio.toInt().toString() + "×") {
-                setZoomRatio(ratio)
-            }, LinearLayout.LayoutParams(dp(54), dp(38)))
-        }
-        val zoomParams = FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-        zoomParams.bottomMargin = dp(222)
-        root.addView(zoomRow, zoomParams)
-
-        val bottomPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(12), dp(16), dp(22))
-            background = roundedBackground(Color.argb(205, 8, 9, 12), dp(30), Color.argb(42, 255, 255, 255))
+        val utilityRow = LinearLayout(this).apply {
+            gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(8),dp(7),dp(8),dp(7))
+            background = glassSurface(dp(25), 70)
             elevation = dp(10).toFloat()
         }
-        val modeRow = LinearLayout(this).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(12))
+        hdrButton = glassControl("HDR Auto") { toggleSmartHdr() }
+        nightButton = glassControl("Night Off") { toggleNightMode() }
+        photoProfileButton = glassControl("Detail") { cyclePhotoProfile() }
+        listOf(hdrButton,nightButton,glassControl("Timer") { cycleTimer() },photoProfileButton).forEachIndexed { index, view ->
+            val lp=LinearLayout.LayoutParams(0,dp(40),1f)
+            if(index>0) lp.marginStart=dp(6)
+            utilityRow.addView(view,lp)
         }
-        modeLabel = TextView(this).apply {
-            text = "PHOTO"
-            textSize = 11f
-            letterSpacing = 0.18f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding(dp(18), dp(8), dp(18), dp(8))
-            background = roundedBackground(Color.argb(65, 255, 255, 255), dp(24))
+        root.addView(utilityRow,FrameLayout.LayoutParams(-1,-2,Gravity.TOP).apply {
+            setMargins(dp(14),dp(66),dp(14),0)
+        })
+
+        recordingPill = TextView(this).apply {
+            text="● 00:00";textSize=12f;setTextColor(Color.WHITE);gravity=Gravity.CENTER
+            setPadding(dp(15),dp(9),dp(15),dp(9))
+            background=glassSurface(dp(24),180)
+            visibility=View.GONE
         }
-        photoModeButton = modeControl("PHOTO", true) { setMode(false) }
-        videoModeButton = modeControl("VIDEO", false) { setMode(true) }
-        proModeButton = modeControl("PRO", false) { setProMode() }
-        modeRow.addView(photoModeButton)
-        modeRow.addView(videoModeButton)
-        modeRow.addView(proModeButton)
-        modeRow.addView(modeControl("SCAN", false) { startDocumentScanner() })
+        root.addView(recordingPill,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin=dp(124) })
+
+        val zoomRow=LinearLayout(this).apply {
+            gravity=Gravity.CENTER;setPadding(dp(8),dp(7),dp(8),dp(7))
+            background=glassSurface(dp(30),105);elevation=dp(12).toFloat()
+        }
+        listOf(1f,1.5f,2f,3f).forEachIndexed { index,ratio ->
+            val chip=glassControl(if(ratio%1f==0f) "${ratio.toInt()}×" else "${ratio}×") { setZoomRatio(ratio) }
+            val lp=LinearLayout.LayoutParams(dp(48),dp(40))
+            if(index>0)lp.marginStart=dp(5)
+            zoomRow.addView(chip,lp)
+        }
+        root.addView(zoomRow,FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin=dp(280) })
+
+        val bottomPanel=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
+            setPadding(dp(16),dp(15),dp(16),dp(17))
+            background=glassSurface(dp(34),155)
+            elevation=dp(20).toFloat()
+        }
+        val modeRow=LinearLayout(this).apply { gravity=Gravity.CENTER;setPadding(0,0,0,dp(14)) }
+        photoModeButton=modeControl("PHOTO",true) { setMode(false) }
+        videoModeButton=modeControl("VIDEO",false) { setMode(true) }
+        proModeButton=modeControl("PRO",false) { setProMode() }
+        val modes=listOf(photoModeButton,videoModeButton,proModeButton,modeControl("SCAN",false) { startDocumentScanner() })
+        modes.forEachIndexed { index,view ->
+            val lp=LinearLayout.LayoutParams(0,dp(42),1f)
+            if(index>0)lp.marginStart=dp(5)
+            modeRow.addView(view,lp)
+        }
         bottomPanel.addView(modeRow)
 
-        val toolsRow = LinearLayout(this).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(12))
-        }
-        val exposure = SeekBar(this).apply {
-            max = 24; progress = 12; contentDescription = "Exposure compensation"
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { if (fromUser) setExposureFromSlider(progress) }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        val exposureRow=LinearLayout(this).apply { gravity=Gravity.CENTER;setPadding(dp(4),0,dp(4),dp(13)) }
+        exposureRow.addView(TextView(this).apply {
+            text="−";textSize=19f;setTextColor(Color.WHITE);gravity=Gravity.CENTER
+            setOnClickListener { adjustExposure(-1) }
+        },LinearLayout.LayoutParams(dp(32),dp(34)))
+        val exposure=SeekBar(this).apply {
+            max=24;progress=12;contentDescription="Exposure compensation"
+            setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar:SeekBar?,progress:Int,fromUser:Boolean){if(fromUser)setExposureFromSlider(progress)}
+                override fun onStartTrackingTouch(seekBar:SeekBar?){}
+                override fun onStopTrackingTouch(seekBar:SeekBar?){}
             })
         }
-        toolsRow.addView(TextView(this).apply { text = "EV"; setTextColor(Color.LTGRAY); textSize = 11f })
-        toolsRow.addView(exposure, LinearLayout.LayoutParams(dp(190), dp(36)))
-        bottomPanel.addView(toolsRow)
+        exposureRow.addView(exposure,LinearLayout.LayoutParams(0,dp(34),1f))
+        exposureRow.addView(TextView(this).apply {
+            text="+";textSize=19f;setTextColor(Color.WHITE);gravity=Gravity.CENTER
+            setOnClickListener { adjustExposure(1) }
+        },LinearLayout.LayoutParams(dp(32),dp(34)))
+        bottomPanel.addView(exposureRow)
 
-        val captureRow = LinearLayout(this).apply {
-            gravity = Gravity.CENTER
-            orientation = LinearLayout.HORIZONTAL
-        }
-        thumbnail = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            setBackground(roundedBackground(Color.DKGRAY, dp(14)))
-            contentDescription = "Recent capture"
+        val captureRow=LinearLayout(this).apply { gravity=Gravity.CENTER;orientation=LinearLayout.HORIZONTAL }
+        thumbnail=ImageView(this).apply {
+            scaleType=ImageView.ScaleType.CENTER_CROP
+            setBackground(glassSurface(dp(15),115));contentDescription="Recent capture"
             setOnClickListener { openRecentCapture() }
         }
-        captureRow.addView(thumbnail, LinearLayout.LayoutParams(dp(54), dp(54)))
-        shutter = Button(this).apply {
-            text = "●"
-            textSize = 30f
-            setTextColor(Color.rgb(28, 29, 32))
-            isAllCaps = false
-            stateListAnimator = null
-            background = roundedBackground(Color.WHITE, dp(50), Color.argb(220, 25, 25, 28), dp(4))
-            elevation = dp(5).toFloat()
-            contentDescription = "Capture photo"
-            setOnClickListener { if (videoMode) toggleRecording() else capturePhoto() }
+        captureRow.addView(thumbnail,LinearLayout.LayoutParams(dp(52),dp(52)))
+        shutter=Button(this).apply {
+            text="";textSize=24f;isAllCaps=false;stateListAnimator=null;setTextColor(Color.BLACK)
+            background=android.graphics.drawable.GradientDrawable().apply {
+                shape=android.graphics.drawable.GradientDrawable.OVAL;setColor(Color.WHITE)
+                setStroke(dp(5),Color.argb(95,255,255,255))
+            }
+            elevation=dp(8).toFloat();contentDescription="Capture photo"
+            setOnClickListener {
+                shutter.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                if(videoMode)toggleRecording() else capturePhoto()
+            }
         }
-        val shutterParams = LinearLayout.LayoutParams(dp(76), dp(76))
-        shutterParams.setMargins(dp(28), 0, dp(28), 0)
-        captureRow.addView(shutter, shutterParams)
-        captureRow.addView(glassControl("▣") { openGallery() }, LinearLayout.LayoutParams(dp(54), dp(54)))
+        captureRow.addView(shutter,LinearLayout.LayoutParams(dp(76),dp(76)).apply { setMargins(dp(34),0,dp(34),0) })
+        captureRow.addView(glassControl("▣") { openGallery() },LinearLayout.LayoutParams(dp(52),dp(52)))
         bottomPanel.addView(captureRow)
-        root.addView(bottomPanel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        barcodePill = glassControl("QR detected") { }
-        barcodePill.visibility = View.GONE
-        val barcodeParams = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM)
-        barcodeParams.bottomMargin = dp(250)
-        root.addView(barcodePill, barcodeParams)
+        root.addView(bottomPanel,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM).apply {
+            setMargins(dp(14),0,dp(14),dp(10))
+        })
+
+        barcodePill=glassControl("QR detected") {}
+        barcodePill.visibility=View.GONE
+        root.addView(barcodePill,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM).apply {
+            setMargins(dp(14),0,dp(14),dp(250))
+        })
 
         setContentView(root)
-        // Keep the camera preview edge-to-edge while keeping every control inside
-        // the system-bar safe area on Android 15/16.
-        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            (topBar.layoutParams as FrameLayout.LayoutParams).apply { topMargin = bars.top }
-                .also { topBar.layoutParams = it }
-            (utilityRow.layoutParams as FrameLayout.LayoutParams).apply { topMargin = bars.top + dp(72) }
-                .also { utilityRow.layoutParams = it }
-            (recordingPill.layoutParams as FrameLayout.LayoutParams).apply { topMargin = bars.top + dp(132) }
-                .also { recordingPill.layoutParams = it }
-            (bottomPanel.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = bars.bottom }
-                .also { bottomPanel.layoutParams = it }
-            // The zoom row floats above the bottom controls, not behind the gesture bar.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _,insets ->
+            val bars=insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            (topBar.layoutParams as FrameLayout.LayoutParams).apply { topMargin=bars.top+dp(8) }.also { topBar.layoutParams=it }
+            (utilityRow.layoutParams as FrameLayout.LayoutParams).apply { topMargin=bars.top+dp(66) }.also { utilityRow.layoutParams=it }
+            (bottomPanel.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin=bars.bottom+dp(10) }.also { bottomPanel.layoutParams=it }
             root.post {
-                (zoomRow.layoutParams as FrameLayout.LayoutParams).apply {
-                    bottomMargin = bottomPanel.height + bars.bottom + dp(12)
-                }.also { zoomRow.layoutParams = it }
-                (barcodePill.layoutParams as FrameLayout.LayoutParams).apply {
-                    bottomMargin = bottomPanel.height + bars.bottom + dp(12)
-                }.also { barcodePill.layoutParams = it }
+                val floatMargin=bottomPanel.height+bars.bottom+dp(26)
+                (zoomRow.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin=floatMargin }.also { zoomRow.layoutParams=it }
+                (barcodePill.layoutParams as FrameLayout.LayoutParams).apply { bottomMargin=floatMargin }.also { barcodePill.layoutParams=it }
             }
             insets
         }
@@ -345,63 +328,52 @@ class MainActivity : ComponentActivity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun roundedBackground(
-        color: Int,
-        radius: Int,
-        strokeColor: Int? = null,
-        strokeWidth: Int = 1
+        color: Int, radius: Int, strokeColor: Int? = null, strokeWidth: Int = 1
     ): android.graphics.drawable.GradientDrawable =
         android.graphics.drawable.GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = radius.toFloat()
-            if (strokeColor != null) setStroke(dp(strokeWidth), strokeColor)
+            setColor(color); cornerRadius=radius.toFloat()
+            if(strokeColor!=null)setStroke(dp(strokeWidth),strokeColor)
         }
 
-    private fun glassControl(label: String, action: () -> Unit): TextView =
+    private fun glassSurface(radius:Int, opacity:Int=92): android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
+                Color.argb((opacity+28).coerceAtMost(210),255,255,255),
+                Color.argb(opacity.coerceAtMost(190),75,82,94),
+                Color.argb((opacity+12).coerceAtMost(205),18,21,28)
+            )
+        ).apply {
+            cornerRadius=dp(radius).toFloat()
+            setStroke(dp(1),Color.argb(105,255,255,255))
+        }
+
+    private fun glassControl(label:String,action:()->Unit):TextView =
         TextView(this).apply {
-            text = label
-            textSize = 15f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            isClickable = true
-            isFocusable = true
-            minWidth = dp(42)
-            minHeight = dp(42)
-            setPadding(dp(11), dp(8), dp(11), dp(8))
-            background = roundedBackground(Color.argb(125, 25, 27, 32), dp(24), Color.argb(55, 255, 255, 255))
+            text=label;textSize=12f;gravity=Gravity.CENTER
+            setTextColor(Color.WHITE);isClickable=true;isFocusable=true
+            minWidth=dp(42);minHeight=dp(40);setPadding(dp(8),dp(7),dp(8),dp(7))
+            background=glassSurface(dp(20),105)
+            elevation=dp(4).toFloat()
             setOnClickListener { action() }
         }
 
-    private fun modeControl(label: String, selected: Boolean, action: () -> Unit): TextView =
+    private fun modeControl(label:String,selected:Boolean,action:()->Unit):TextView =
         TextView(this).apply {
-            text = label
-            textSize = 10f
-            letterSpacing = 0.10f
-            gravity = Gravity.CENTER
-            setTextColor(if (selected) Color.BLACK else Color.WHITE)
-            isClickable = true
-            isFocusable = true
-            setPadding(dp(13), dp(10), dp(13), dp(10))
-            background = roundedBackground(
-                if (selected) Color.rgb(255, 214, 10) else Color.TRANSPARENT,
-                dp(22)
-            )
+            text=label;textSize=10f;letterSpacing=.12f;gravity=Gravity.CENTER
+            setTextColor(if(selected)Color.WHITE else Color.argb(190,235,238,242))
+            isClickable=true;isFocusable=true;setPadding(dp(9),dp(10),dp(9),dp(10))
+            background=if(selected)glassSurface(dp(19),125) else roundedBackground(Color.argb(24,255,255,255),dp(19),Color.argb(35,255,255,255))
             setOnClickListener { action() }
         }
 
     private fun updateModeSelection() {
-        if (!::photoModeButton.isInitialized) return
-        val active = when {
-            proMode -> proModeButton
-            videoMode -> videoModeButton
-            else -> photoModeButton
-        }
-        listOf(photoModeButton, videoModeButton, proModeButton).forEach { button ->
-            val selected = button === active
-            button.setTextColor(if (selected) Color.BLACK else Color.WHITE)
-            button.background = roundedBackground(
-                if (selected) Color.rgb(255, 214, 10) else Color.TRANSPARENT,
-                dp(22)
-            )
+        if(!::photoModeButton.isInitialized)return
+        val active=when { proMode->proModeButton;videoMode->videoModeButton;else->photoModeButton }
+        listOf(photoModeButton,videoModeButton,proModeButton).forEach { button ->
+            val selected=button===active
+            button.setTextColor(if(selected)Color.WHITE else Color.argb(190,235,238,242))
+            button.background=if(selected)glassSurface(dp(19),125) else roundedBackground(Color.argb(24,255,255,255),dp(19),Color.argb(35,255,255,255))
         }
     }
 
@@ -793,6 +765,7 @@ class MainActivity : ComponentActivity() {
                 manualExposureNs = 0L
                 manualFocusDistance = 0f
                 applyPhotoQualityProfile()
+                applySceneProfile()
                 toast("Automatic exposure restored")
             } catch (error: Exception) {
                 toast("Could not restore auto exposure")
@@ -941,7 +914,61 @@ class MainActivity : ComponentActivity() {
      * Only keys advertised by this camera are sent, so unsupported Boltt Ace
      * camera features are never faked or forced.
      */
-    private fun cyclePhotoProfile() {
+private fun toggleSmartHdr() {
+        if (!::controller.isInitialized) return
+        if (nightModeEnabled) nightModeEnabled = false
+        smartHdrEnabled = !smartHdrEnabled
+        applySceneProfile()
+    }
+
+    private fun toggleNightMode() {
+        if (!::controller.isInitialized) return
+        if (smartHdrEnabled) smartHdrEnabled = false
+        nightModeEnabled = !nightModeEnabled
+        applySceneProfile()
+    }
+
+    /** Uses only Camera2 scene modes explicitly advertised by the active lens. */
+    private fun applySceneProfile() {
+        if (!::controller.isInitialized) return
+        try {
+            val info = Camera2CameraInfo.from(controller.cameraInfo ?: return)
+            val modes = info.getCameraCharacteristic(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)?.toSet() ?: emptySet()
+            val requested = when {
+                smartHdrEnabled -> CaptureRequest.CONTROL_SCENE_MODE_HDR
+                nightModeEnabled -> CaptureRequest.CONTROL_SCENE_MODE_NIGHT
+                else -> CaptureRequest.CONTROL_SCENE_MODE_DISABLED
+            }
+            if (requested != CaptureRequest.CONTROL_SCENE_MODE_DISABLED && requested !in modes) {
+                smartHdrEnabled = false; nightModeEnabled = false
+                hdrButton.text = "HDR Auto"; nightButton.text = "Night Off"
+                toast("This lens does not expose that hardware scene mode")
+                return
+            }
+            val options = CaptureRequestOptions.Builder()
+            if (requested == CaptureRequest.CONTROL_SCENE_MODE_DISABLED) {
+                options.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                options.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_DISABLED)
+            } else {
+                options.setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_USE_SCENE_MODE)
+                options.setCaptureRequestOption(CaptureRequest.CONTROL_SCENE_MODE, requested)
+            }
+            val future = Camera2CameraControl.from(controller.cameraControl ?: return).setCaptureRequestOptions(options.build())
+            future.addListener({
+                try {
+                    future.get()
+                    hdrButton.text = if (smartHdrEnabled) "HDR On" else "HDR Auto"
+                    nightButton.text = if (nightModeEnabled) "Night On" else "Night Off"
+                    toast(when { smartHdrEnabled -> "Camera HDR scene mode enabled"; nightModeEnabled -> "Camera night scene mode enabled"; else -> "Automatic scene mode restored" })
+                } catch (_: Exception) { toast("Camera did not accept this scene profile") }
+            }, ContextCompat.getMainExecutor(this))
+        } catch (_: Exception) {
+            smartHdrEnabled = false; nightModeEnabled = false
+            toast("Scene modes unavailable on this camera")
+        }
+    }
+
+        private fun cyclePhotoProfile() {
         detailPhotoProfile = !detailPhotoProfile
         if (::photoProfileButton.isInitialized) {
             photoProfileButton.text = if (detailPhotoProfile) "Detail" else "Balanced"

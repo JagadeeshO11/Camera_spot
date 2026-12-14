@@ -1,28 +1,28 @@
-# Camera Spot NXT
+# Camera Spot NXT 3.0
 
-**Tagline:** `jaggu_11`
+A native Android camera app built with Kotlin and CameraX, redesigned around a cleaner, viewfinder-first shooting workflow.
 
-A native Android camera app built with Kotlin and CameraX.
+## Camera experience
+- Full-screen live viewfinder with compact translucent controls and a minimal capture deck
+- Dedicated Photo, Video, Pro and Scan modes
+- Tap-to-focus and metering with a visible focus indicator
+- Exposure compensation slider with direct plus/minus adjustment
+- Quick zoom presets with device zoom-range clamping
+- Flash Auto/On/Off/Torch, timer, composition grid and front/rear switching
+- Haptic shutter feedback and capture confirmation animation
+- Detail/Balanced Camera2 processing profiles when the active camera advertises those request keys
+- Hardware-gated HDR and Night scene modes. These options appear as active only when the selected camera exposes the corresponding Camera2 scene mode; otherwise CameraSpot reports that the mode is unavailable.
+- Pro controls for manual ISO, shutter time and focus distance when the camera exposes the required manual-sensor capabilities
+- Video recording, barcode analysis and Google ML Kit document scanning with PDF/JPEG export
 
-## Features
-- Rear and front camera preview
-- Photo capture saved to Pictures/CameraSpot
-- Video recording saved to Movies/CameraSpot
-- Flash/torch modes: Auto, On, Off and Torch
-- Pro mode with Camera2 manual ISO, shutter speed and manual focus when exposed by the device
-- Camera hardware capability detection; unsupported manual controls are clearly disabled
-- Camera-HAL photo profiles: Detail and Balanced, applied only when the device advertises the relevant Camera2 request keys
-- Tap-to-focus, exposure compensation, focus ring, composition grid and timer
-- 1x, 2x and 4x zoom presets
-- Google ML Kit Document Scanner with PDF and JPEG export
-- Gallery hand-off
+## Camera compatibility and image quality
 
-## Pro mode compatibility
+CameraSpot uses CameraX and Camera2 interop. Sensor-level controls and scene modes are capability-checked against the active lens. CameraSpot does not simulate unsupported HDR, Night, manual exposure or lens switching. Final image quality still depends on the phone's sensor, optics, ISP and camera HAL. The Boltt Ace 5G must be tested on-device to confirm which advanced modes its camera exposes.
 
-Manual ISO and shutter speed require the camera to expose the Camera2 `MANUAL_SENSOR` capability. Manual focus requires a supported minimum focus distance. CameraSpot reads these capabilities at runtime and does not advertise unavailable controls as working. The Boltt Ace must be tested on-device to confirm which controls its camera HAL exposes.
+This release is an Android camera redesign, not a port of Apple's proprietary computational-photography pipeline. Features such as multi-frame Deep Fusion, Photonic Engine processing and Apple's sensor-shift stabilization cannot be reproduced by a third-party app without equivalent hardware and vendor-level access.
 
 ## Build
-Run `gradle assembleDebug` with JDK 17 and Android SDK 36.
+Use JDK 17 and Android SDK 36. The release workflow builds an ARM64 APK and checks 16 KB APK/ELF alignment before retaining the artifact.
 
 The document scanner is delivered by Google Play services and may need a network connection the first time it is opened.
 
