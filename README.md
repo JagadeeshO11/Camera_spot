@@ -11,6 +11,7 @@ A native Android camera app built with Kotlin and CameraX.
 - Flash/torch modes: Auto, On, Off and Torch
 - Pro mode with Camera2 manual ISO, shutter speed and manual focus when exposed by the device
 - Camera hardware capability detection; unsupported manual controls are clearly disabled
+- Camera-HAL photo profiles: Detail and Balanced, applied only when the device advertises the relevant Camera2 request keys
 - Tap-to-focus, exposure compensation, focus ring, composition grid and timer
 - 1x, 2x and 4x zoom presets
 - Google ML Kit Document Scanner with PDF and JPEG export
